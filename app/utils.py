@@ -111,7 +111,7 @@ def fix_audio_title(track: sl_models.Playable) -> str:
 
     for char in MUSIC_TO_REMOVE:
         title = title.replace(char, "")
-    return title.strip()
+    return title.replace("[", r"\[").replace("]", r"\]").strip()
 
 
 def get_track_requester_name(track: sl_models.Playable) -> str:

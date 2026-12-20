@@ -139,7 +139,7 @@ class MusicCommands(commands.Cog):
 
         await send(
             ctx,
-            embed=make_embed(f"⏭️ Skipped to [{track.title}]({track.uri})"),
+            embed=make_embed(f"⏭️ Skipped to [{fix_audio_title(track)}]({track.uri})"),
             ephemeral=False,
         )
 
@@ -164,7 +164,7 @@ class MusicCommands(commands.Cog):
             ctx,
             code="QUEUE_TRACK_REMOVED",
             ephemeral=False,
-            title=track.title,
+            title=fix_audio_title(track),
             uri=track.uri,
         )
 
@@ -316,7 +316,9 @@ class MusicCommands(commands.Cog):
 
         await send(
             ctx,
-            embed=make_embed(f"⏮️ Playing previous track [{track.title}]({track.uri})"),
+            embed=make_embed(
+                f"⏮️ Playing previous track [{fix_audio_title(track)}]({track.uri})"
+            ),
             ephemeral=False,
         )
 
@@ -340,7 +342,7 @@ class MusicCommands(commands.Cog):
             ctx,
             code="TRACK_LOOP_ENABLED",
             ephemeral=False,
-            title=current.title,
+            title=fix_audio_title(current),
             uri=current.uri,
         )
 
@@ -637,7 +639,7 @@ class MusicCommands(commands.Cog):
 
         embed.add_field(
             name="Track title",
-            value=f"**[{current.title}]({current.uri})**",
+            value=f"**[{fix_audio_title(current)}]({current.uri})**",
             inline=False,
         )
         embed.add_field(

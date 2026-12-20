@@ -91,14 +91,15 @@ lavalink:
       rotation: false
       channelMix: false
       lowPass: false
-    bufferDurationMs: 600
-    frameBufferDurationMs: 8000
-    opusEncodingQuality: 10
-    resamplingQuality: HIGH
+    # Tuned for weak Oracle VPS (previous main server values in comments)
+    bufferDurationMs: 800 # main server: 600
+    frameBufferDurationMs: 5000 # main server: 8000
+    opusEncodingQuality: 6 # main server: 10
+    resamplingQuality: MEDIUM # main server: HIGH
     trackStuckThresholdMs: 10000
     useSeekGhosting: true
     youtubePlaylistLoadLimit: 5
-    playerUpdateInterval: 5
+    playerUpdateInterval: 10 # main server: 5
     youtubeSearchEnabled: true
     soundcloudSearchEnabled: true
     gc-warnings: true
