@@ -11,7 +11,7 @@
 Discord Python bot used for:
 
 - **Automation** — Manages a MongoDB database, fetches Superfighters Deluxe server status, scrapes and sends info from various websites
-- **Music** — Uses the wavelink library to play Spotify and YouTube music via public Lavalink servers
+- **Music** — Uses `sonolink` with a bundled Lavalink node (and public Lavalink fallback) to play YouTube, Spotify, SoundCloud, and radio streams
 - **Fun** — Includes commands for trolling friends and pulling memes from Reddit
 
 > [!NOTE]
@@ -20,10 +20,19 @@ Discord Python bot used for:
 > If you have questions, feel free to ask me on Discord.
 
 
+## Running with Docker
+```bash
+cp .env.example .env
+# fill in your tokens and LAVALINK_SERVER_PASSWORD
+docker compose up -d --build
+```
+Starts `kexobot`, `lavalink` (auto-downloads plugins into the `lavalink-plugins` volume), and `spotify-tokener` on a shared Docker network.
+
 ## Built With
 - [discord.py](https://discordpy.readthedocs.io/en/stable/) — Modern, async-ready Discord API wrapper for Python
 - [asyncpraw](https://asyncpraw.readthedocs.io/en/stable/) — Asynchronous Reddit API wrapper
 - [sonolink](https://github.com/sonolink/sonolink) — Fully async Python Lavalink wrapper
+- [Lavalink](https://github.com/lavalink-devs/Lavalink) — Standalone audio sending node (with [spotify-tokener](https://github.com/topi314/spotify-tokener))
 - [pymongo](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/) — MongoDB driver for Python
 - [matplotlib](https://matplotlib.org/) — Library for static and interactive visualizations
 

@@ -3,6 +3,7 @@
 import logging
 import os
 import socket
+import time
 
 from dotenv import load_dotenv
 from fake_useragent import FakeUserAgentError, UserAgent
@@ -15,9 +16,34 @@ if LOCAL_MACHINE_NAME in socket.gethostname():
 else:
     ENV_DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
 
+
 ############################ Logging Configuration ############################
+class _WarningCooldownFilter(logging.Filter):
+    """Suppress repeated identical WARNING logs within the cooldown window."""
+
+    def __init__(self, cooldown_seconds: float = 3600) -> None:
+        super().__init__()
+        self._cooldown = cooldown_seconds
+        self._last_logged: dict[str, float] = {}
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if record.levelno != logging.WARNING:
+            return True
+
+        key = record.getMessage()
+        now = time.monotonic()
+        if now - self._last_logged.get(key, -self._cooldown) < self._cooldown:
+            return False
+
+        if len(self._last_logged) >= 500:
+            self._last_logged.clear()
+        self._last_logged[key] = now
+        return True
+
+
 console_handler = logging.StreamHandler()
 console_handler.setLevel(logging.DEBUG)
+console_handler.addFilter(_WarningCooldownFilter(cooldown_seconds=3600))
 
 formatter = logging.Formatter(
     "%(asctime)s - %(levelname)s - %(message)s", datefmt="%d/%m/%y %H:%M:%S"
