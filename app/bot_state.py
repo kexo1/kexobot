@@ -146,6 +146,8 @@ class BotState:
                 await node.close()
             except RuntimeError:
                 pass
+        elif not node._manager.is_closed:
+            await node._manager.close()
         self.remove_node(node)
 
     async def node_attempt_connection(self, node: sonolink.Node) -> bool:
@@ -158,7 +160,12 @@ class BotState:
             return self.is_node_ready(node)
 
         except Exception as exc:  # noqa: BLE001 - any node failure must trigger failover
-            logger.warning("[Sonolink] Node failed to connect (%s): %s", node.uri, exc)
+            logger.warning(
+                "[Sonolink] Node failed to connect (%s): %s: %s",
+                node.uri,
+                type(exc).__name__,
+                exc,
+            )
 
         self.change_node_score(node.uri, -1)
         return False
