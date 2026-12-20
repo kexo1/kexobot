@@ -12,6 +12,7 @@ import sonolink
 from sonolink.models import AutoPlaySettings, CacheSettings, InactivitySettings
 
 from app.config.colors import COLOR_GREEN, COLOR_RED
+from app.config.music import LAVALINK_URL
 from app.data.bot_data import NodeCacheEntry
 from app.player_types import KexoPlayer
 
@@ -154,7 +155,8 @@ class BotState:
         """Attempt to connect to a lavalink node and wait for its READY payload."""
         try:
             logger.info("[Sonolink] Attempting to connect to node: %s", node.uri)
-            async with asyncio.timeout(10):
+            timeout = 20 if node.uri == LAVALINK_URL else 5
+            async with asyncio.timeout(timeout):
                 await node.connect()
                 await node._wait_session()
             return self.is_node_ready(node)
