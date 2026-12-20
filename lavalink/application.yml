@@ -21,10 +21,10 @@ plugins:
       - MWEB
       - WEBEMBEDDED
       - MUSIC
-    # oauth:
-    #   enabled: true
-    #   refreshToken: ""
-    #   skipInitialization: true
+    oauth:
+      enabled: true
+      refreshToken: "${YT_OAUTH_REFRESH_TOKEN:}"
+      skipInitialization: false
     # pot:
     #   token: ""
     #   visitorData: ""

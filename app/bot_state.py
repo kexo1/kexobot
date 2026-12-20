@@ -158,7 +158,7 @@ class BotState:
             timeout = 20 if node.uri == LAVALINK_URL else 5
             async with asyncio.timeout(timeout):
                 await node.connect()
-                await node._wait_session()
+                await node._ready_event.wait()
             return self.is_node_ready(node)
 
         except Exception as exc:  # noqa: BLE001 - any node failure must trigger failover

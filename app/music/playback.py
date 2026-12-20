@@ -304,7 +304,7 @@ class MusicPlaybackService:
 
         try:
             player_cls = self._build_player_class(node, autoplay_mode)
-            await channel.connect(cls=player_cls, timeout=10)
+            await channel.connect(cls=player_cls, timeout=20)
             return True
 
         except (discord.Forbidden, discord.ClientException):
