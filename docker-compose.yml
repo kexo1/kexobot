@@ -1,0 +1,80 @@
+name: kexobot
+
+x-hardened: &hardened
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+  mem_limit: 512m
+  cpus: 1.0
+  pids_limit: 256
+
+services:
+  kexobot:
+    build: .
+    container_name: kexobot
+    <<: *hardened
+    env_file:
+      - .env
+    environment:
+      - TZ=Europe/Bratislava
+      - LAVALINK_URL=http://lavalink:2333
+      - LAVALINK_PASSWORD=${LAVALINK_SERVER_PASSWORD:-${LAVALINK_PASSWORD}}
+    depends_on:
+      lavalink:
+        condition: service_healthy
+    networks:
+      - kexobot
+    restart: always
+
+  lavalink:
+    image: ghcr.io/lavalink-devs/lavalink:4-alpine
+    container_name: lavalink
+    <<: *hardened
+    volumes:
+      - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
+      - lavalink-plugins:/opt/Lavalink/plugins
+    environment:
+      - TZ=Europe/Bratislava
+      - SERVER_PORT=2333
+      - LAVALINK_SERVER_PASSWORD=${LAVALINK_SERVER_PASSWORD:-${LAVALINK_PASSWORD}}
+      - _JAVA_OPTIONS=-Xms32M -Xmx192M -XX:+UseSerialGC -XX:MaxMetaspaceSize=160M -XX:MaxDirectMemorySize=64M -Xss512k
+    depends_on:
+      - spotify-tokener
+    networks:
+      - kexobot
+    restart: always
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          'wget -q --spider --header="Authorization: $$LAVALINK_SERVER_PASSWORD" http://127.0.0.1:2333/v4/info || exit 1',
+        ]
+      interval: 60s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+      start_interval: 2s
+    expose:
+      - "2333"
+
+  spotify-tokener:
+    image: ghcr.io/topi314/spotify-tokener:master
+    container_name: spotify-tokener
+    <<: *hardened
+    mem_limit: 128m
+    pids_limit: 100
+    read_only: true
+    tmpfs:
+      - /tmp
+    environment:
+      - TZ=Europe/Bratislava
+    networks:
+      - kexobot
+    restart: always
+
+networks:
+  kexobot:
+
+volumes:
+  lavalink-plugins:

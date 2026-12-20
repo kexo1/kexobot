@@ -36,9 +36,11 @@ from app.config.env import (
     ENV_API_DB,
     ENV_DISCORD_TOKEN,
     ENV_HUMOR_KEY,
+    LAVALINK_PASSWORD,
     USER_AGENT,
 )
 from app.config.mongo import DB_CACHE
+from app.config.music import LAVALINK_URL
 from app.config.reddit import (
     ENV_REDDIT_CLIENT_ID,
     ENV_REDDIT_PASSWORD,
@@ -217,6 +219,16 @@ class KexoBot:
         self.bot.cached_lavalink_servers = await self.bot.config_manager.get(
             "lavalink_servers", DB_CACHE
         )
+        if LAVALINK_PASSWORD:
+            entry = self.bot.cached_lavalink_servers.get(LAVALINK_URL)
+            if entry is None:
+                self.bot.cached_lavalink_servers[LAVALINK_URL] = {
+                    "password": LAVALINK_PASSWORD,
+                    "score": 0,
+                    "ping": 0,
+                }
+            else:
+                entry["password"] = LAVALINK_PASSWORD
         logger.info("[Starter] Cached lavalink servers fetched.")
 
     async def _fetch_subreddit_icons(self) -> None:

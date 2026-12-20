@@ -144,7 +144,10 @@ class MusicPlaybackService:
             )
             return
 
-        if not self._bot.node:
+        if not self._bot.state.is_node_ready(self._bot.node):
+            await self._bot.connect_node()
+
+        if not self._bot.state.is_node_ready(self._bot.node):
             await send(ctx, code="NODE_NOT_FOUND", ephemeral=False)
             return
 
@@ -293,7 +296,6 @@ class MusicPlaybackService:
         )
 
         last_error: Exception | None = None
-        failed_uris: set[str] = set()
         node = self._bot.node
 
         if node is None:
@@ -311,13 +313,13 @@ class MusicPlaybackService:
 
         except Exception as e:  # noqa: BLE001
             last_error = e
-            failed_uris.add(node.uri)
             self._bot.state.change_node_score(node.uri, -20)
             logger.warning(
                 "[Sonolink] Voice connect failed for node %s: %s",
                 node.uri,
                 e,
             )
+            await self._bot.state.close_and_remove_node(node)
 
         await send(
             ctx,

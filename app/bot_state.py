@@ -26,6 +26,7 @@ class _BotProtocol(Protocol):
     ``app.client``, which would create a cyclic import chain.
     """
 
+    node: sonolink.Node | None
     sonolink_client: sonolink.Client
     cached_lavalink_servers: dict[str, NodeCacheEntry]
     track_exceptions: dict[int, tuple[sonolink.models.Playable | None, asyncio.Event]]
@@ -71,12 +72,25 @@ class BotState:
             return
         node_entry["score"] += delta
 
+    def is_node_ready(self, node: sonolink.Node | None) -> bool:
+        """Return ``True`` when ``node`` is connected, has a READY session, and isn't stuck reconnecting."""
+        return bool(
+            node is not None
+            and node.is_connected
+            and not getattr(node, "_is_reconnecting", False)
+            and getattr(node, "_resume_session", None) is not None
+        )
+
     def get_online_nodes(self) -> int:
         """Get the number of online lavalink nodes,
         returns ``int`` of online nodes.
         """
         return len(
-            [node for node in self.bot.sonolink_client.nodes if node.is_connected]
+            [
+                node
+                for node in self.bot.sonolink_client.nodes
+                if self.is_node_ready(node)
+            ]
         )
 
     def get_available_nodes(self) -> int:
@@ -84,7 +98,11 @@ class BotState:
 
         Returns the count of cached lavalink nodes.
         """
-        return len(self.bot.sonolink_client.nodes) if self.bot.sonolink_client else 0
+        return (
+            len(self.bot.cached_lavalink_servers)
+            if self.bot.cached_lavalink_servers
+            else 0
+        )
 
     async def close_unused_nodes(self) -> None:
         """Clear unused lavalink nodes.
@@ -98,7 +116,7 @@ class BotState:
                 if len(self.bot.sonolink_client.nodes) == 1:
                     break
 
-                if node.is_connected:
+                if self.is_node_ready(node):
                     continue
 
                 # Only nodes still mid-handshake need an explicit close; already
@@ -108,6 +126,8 @@ class BotState:
 
     def remove_node(self, node: sonolink.Node) -> None:
         """Remove ``node`` from the sonolink client and drain its close task."""
+        if self.bot.node is node:
+            self.bot.node = None
 
         client = self.bot.sonolink_client
         client.remove_node(node.id)
@@ -117,14 +137,10 @@ class BotState:
             task.add_done_callback(_drain_task_exception)
 
     async def close_and_remove_node(self, node: sonolink.Node) -> None:
-        """Close and unregister a node that failed to connect or is unhealthy.
+        """Close and unregister a node that failed to connect or is unhealthy."""
+        if self.bot.node is node:
+            self.bot.node = None
 
-        Without this, a node left mid-handshake or connected-but-unhealthy
-        lingers in the sonolink client: it can later fire a delayed close
-        event out of nowhere, and worse, it permanently blocks its own URI
-        from ever being retried since it's neither a fresh candidate nor a
-        usable existing one.
-        """
         if node.is_connected or node.is_connecting:
             try:
                 await node.close()
@@ -133,24 +149,13 @@ class BotState:
         self.remove_node(node)
 
     async def node_attempt_connection(self, node: sonolink.Node) -> bool:
-        """Attempt to connect to a lavalink node.
-        This function will try to connect to the lavalink node
-
-        Parameters
-        ----------
-        node: sonolink.Node
-            The lavalink node to check the status of.
-        Returns
-        -------
-        bool
-            True if the node is connected, False otherwise.
-        """
+        """Attempt to connect to a lavalink node and wait for its READY payload."""
         try:
             logger.info("[Sonolink] Attempting to connect to node: %s", node.uri)
-            # Some fucking nodes secretly don't respond,
-            # I've played these games before!!!
-            await asyncio.wait_for(node.connect(), timeout=3)
-            return True
+            async with asyncio.timeout(5):
+                await node.connect()
+                await node._wait_session()
+            return self.is_node_ready(node)
 
         except Exception as exc:  # noqa: BLE001 - any node failure must trigger failover
             logger.warning("[Sonolink] Node failed to connect (%s): %s", node.uri, exc)
@@ -267,14 +272,15 @@ class BotState:
         node = self.bot.sonolink_client.create_node(
             uri=uri,
             password=password,
+            retries=2,
             resume_timeout=10,
+            auto_reconnect=False,
             inactivity_settings=InactivitySettings(
                 timeout=600,
                 mode=sonolink.InactivityMode.ALL_BOTS,
             ),
             cache_settings=CacheSettings(enabled=True, max_items=100),
         )
-        node.auto_reconnect = False
         return node
 
     async def switch_node(
@@ -404,7 +410,8 @@ class BotState:
                 self.clear_track_exception_probe(guild_id)
 
         try:
-            for attempt in range(min(3, self.get_available_nodes())):
+            max_attempts = min(3, max(1, self.get_available_nodes()))
+            for attempt in range(max_attempts):
                 node: sonolink.Node | None = await self.bot.connect_node(
                     exclude_nodes=list(excluded_nodes)
                 )

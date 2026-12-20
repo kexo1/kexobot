@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 
 def is_bot_node_connected(bot: "KexoBotClient") -> bool:
-    return bool(getattr(bot, "node", None))
+    return bot.state.is_node_ready(getattr(bot, "node", None))
 
 
 def is_same_track(
@@ -122,7 +122,8 @@ class Listeners(commands.Cog):
         node: :class:`sonolink.Node`
             The node that was closed.
         """
-        if self._bot.state.get_online_nodes() == 0 and is_bot_node_connected(self._bot):
+        if self._bot.node is node:
+            self._bot.state.remove_node(node)
             logger.warning(
                 f"[Sonolink] Node got disconnected, connecting new node. ({node.uri})"
             )

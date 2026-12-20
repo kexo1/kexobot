@@ -9,6 +9,7 @@ import sonolink
 
 from app.client import KexoBotClient
 from app.config.mongo import DB_CACHE
+from app.config.music import LAVALINK_URL
 from app.utils import get_url_response_time
 
 MAX_NODES = 2
@@ -36,7 +37,7 @@ class LavalinkNodeService:
             is_connected = False
             prioritized_nodes = sorted(
                 node_candidates.items(),
-                key=lambda item: item[1]["score"],
+                key=lambda item: (item[0] == LAVALINK_URL, item[1]["score"]),
                 reverse=True,
             )[:MAX_NODES]
 
@@ -50,7 +51,9 @@ class LavalinkNodeService:
                     None,
                 )
 
-                if existing_node is not None and existing_node.is_connected:
+                if existing_node is not None and self._bot.state.is_node_ready(
+                    existing_node
+                ):
                     node = existing_node
                     is_connected = True
                 else:
@@ -64,21 +67,21 @@ class LavalinkNodeService:
                     is_connected = await self._bot.state.node_attempt_connection(node)
                     if not is_connected:
                         await self._bot.state.close_and_remove_node(node)
+                        node = None
 
                 if is_connected:
                     break
 
             await self.upload_cached_servers()
 
-            if not is_connected:
+            if not is_connected or node is None:
+                if not self._bot.state.is_node_ready(self._bot.node):
+                    self._bot.node = None
                 logger.critical("[Lavalink] No lavalink servers available.")
                 return None
 
-            if node is None:
-                logger.error("[Lavalink] Connection succeeded without selecting a node.")
-                return None
+            self._bot.node = node
 
-        self._bot.node = node
         return node
 
     async def upload_cached_servers(self) -> None:

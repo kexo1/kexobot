@@ -2,6 +2,7 @@
 text_files/
 video/
 graphs/
+lavalink/plugins/
 
 # Python artifacts
 __pycache__/
@@ -17,7 +18,8 @@ dist/
 # Local machine configuration and secrets
 .vscode/
 .env
-secret.env
+.env.*
+!.env.example
 desktop.ini
 .stfolder/
 .stignore

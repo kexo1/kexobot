@@ -1,12 +1,17 @@
 graphs/
 video/
+lavalink/
 __pycache__/
 .ruff_cache/
 .idea/
+.vscode/
 
 *.pyc
-*.toml 
+*.toml
 .env
+.env.*
+docker-compose.yml
+compose.yml
 .git
 .gitignore
 

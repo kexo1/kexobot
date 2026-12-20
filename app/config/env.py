@@ -10,7 +10,7 @@ from fake_useragent import FakeUserAgentError, UserAgent
 ############################ Switching between DEV and PROD ############################
 LOCAL_MACHINE_NAME = "mato"
 if LOCAL_MACHINE_NAME in socket.gethostname():
-    load_dotenv(os.getenv("SECRET_PATH"))
+    load_dotenv()
     ENV_DISCORD_TOKEN = os.getenv("DISCORD_TOKEN_DEV")
 else:
     ENV_DISCORD_TOKEN = os.getenv("DISCORD_TOKEN")
@@ -62,4 +62,6 @@ ENV_HUMOR_KEY = [token for token in _humor_api_tokens.split(":") if token]
 API_WORDNIK = f"https://api.wordnik.com/v4/words.json/wordOfTheDay?api_key={os.getenv('WORDNIK_API_KEY')}"
 
 ############################## Lavalink Configuration ############################
-LAVALINK_PASSWORD = os.getenv("LAVALINK_PASSWORD")
+LAVALINK_PASSWORD = os.getenv("LAVALINK_PASSWORD") or os.getenv(
+    "LAVALINK_SERVER_PASSWORD"
+)

@@ -1,10 +1,11 @@
 """Music / radio configuration: URLs, source patterns, platform registry, emojis."""
 
+import os
 import re
 from enum import Enum
 
 ############################# Lavalink ############################
-LAVALINK_URL = "https://lavalink.kexohost.win:443"
+LAVALINK_URL = os.getenv("LAVALINK_URL", "http://lavalink:2333")
 
 ############################# Radio Garden API URLs ############################
 API_RADIOGARDEN_PLACES = "https://radio.garden/api/ara/content/places"

@@ -20,7 +20,6 @@ ENV PATH="/opt/venv/bin:$PATH"
 # Copy and install Python requirements
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade -r requirements.txt
-# RUN pip install "git+https://github.com/sonolink/sonolink@fix/issue-54-attempt" --no-cache-dir
 
 FROM python:3.15.2-alpine
 
@@ -48,7 +47,8 @@ ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
     PYTHONPATH=/kexobot \
-    PYTHONOPTIMIZE=1
+    PYTHONOPTIMIZE=1 \
+    MPLCONFIGDIR=/tmp/matplotlib
 
 # Command to run the application
 CMD ["python", "-m", "app.main"]
