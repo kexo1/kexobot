@@ -154,7 +154,7 @@ class BotState:
         """Attempt to connect to a lavalink node and wait for its READY payload."""
         try:
             logger.info("[Sonolink] Attempting to connect to node: %s", node.uri)
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(10):
                 await node.connect()
                 await node._wait_session()
             return self.is_node_ready(node)

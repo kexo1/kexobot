@@ -38,7 +38,7 @@ services:
       - TZ=Europe/Bratislava
       - SERVER_PORT=2333
       - LAVALINK_SERVER_PASSWORD=${LAVALINK_SERVER_PASSWORD:-${LAVALINK_PASSWORD}}
-      - _JAVA_OPTIONS=-Xms32M -Xmx192M -XX:+UseSerialGC -XX:MaxMetaspaceSize=160M -XX:MaxDirectMemorySize=64M -Xss512k
+      - _JAVA_OPTIONS=-Xms32M -Xmx192M -XX:+UseSerialGC -XX:TieredStopAtLevel=1 -XX:MaxMetaspaceSize=160M -XX:MaxDirectMemorySize=64M -Xss512k
     depends_on:
       - spotify-tokener
     networks:
@@ -51,10 +51,10 @@ services:
           'wget -q --spider --header="Authorization: $$LAVALINK_SERVER_PASSWORD" http://127.0.0.1:2333/v4/info || exit 1',
         ]
       interval: 60s
-      timeout: 5s
-      retries: 3
-      start_period: 30s
-      start_interval: 2s
+      timeout: 10s
+      retries: 5
+      start_period: 180s
+      start_interval: 5s
     expose:
       - "2333"
 
