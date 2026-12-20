@@ -91,10 +91,10 @@ lavalink:
       rotation: false
       channelMix: false
       lowPass: false
-    # Tuned for weak Oracle VPS (previous main server values in comments)
+    # Tuned for VPS
     bufferDurationMs: 800 # main server: 600
     frameBufferDurationMs: 5000 # main server: 8000
-    opusEncodingQuality: 6 # main server: 10
+    opusEncodingQuality: 6
     resamplingQuality: MEDIUM # main server: HIGH
     trackStuckThresholdMs: 10000
     useSeekGhosting: true
