@@ -33,7 +33,7 @@ plugins:
       - "ytsearch:\"%ISRC%\""
       - "ytsearch:%QUERY%"
     sources:
-      spotify: true
+      spotify: false # temporarily disabled (no spotify-tokener on 1GB VPS)
       applemusic: false
       deezer: false
       yandexmusic: false
@@ -66,9 +66,10 @@ lavalink:
   plugins:
     - dependency: "dev.lavalink.youtube:youtube-plugin:f45bbb7aebfcbc1c553769e04af6cd43afa8b7c3"
       snapshot: true
-    - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
-      repository: "https://maven.lavalink.dev/releases"
-      snapshot: true
+    # Temporarily disabled with spotify-tokener
+    # - dependency: "com.github.topi314.lavasrc:lavasrc-plugin:4.8.3"
+    #   repository: "https://maven.lavalink.dev/releases"
+    #   snapshot: true
   server:
     password: "${LAVALINK_SERVER_PASSWORD}"
     sources:

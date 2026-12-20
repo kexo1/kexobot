@@ -13,7 +13,7 @@ services:
     build: .
     container_name: kexobot
     <<: *hardened
-    mem_limit: 192m
+    mem_limit: 256m
     env_file:
       - .env
     environment:
@@ -31,7 +31,7 @@ services:
     image: ghcr.io/lavalink-devs/lavalink:4-alpine
     container_name: lavalink
     <<: *hardened
-    mem_limit: 384m
+    mem_limit: 512m
     volumes:
       - ./lavalink/application.yml:/opt/Lavalink/application.yml:ro
       - lavalink-plugins:/opt/Lavalink/plugins
@@ -40,9 +40,9 @@ services:
       - SERVER_PORT=2333
       - LAVALINK_SERVER_PASSWORD=${LAVALINK_SERVER_PASSWORD:-${LAVALINK_PASSWORD}}
       - YT_OAUTH_REFRESH_TOKEN=${YT_OAUTH_REFRESH_TOKEN:-}
-      - _JAVA_OPTIONS=-Xms32M -Xmx160M -XX:+UseSerialGC -XX:MaxMetaspaceSize=128M -XX:MaxDirectMemorySize=48M -Xss512k
-    depends_on:
-      - spotify-tokener
+      - _JAVA_OPTIONS=-Xms64M -Xmx256M -XX:+UseSerialGC -XX:MaxMetaspaceSize=160M -XX:MaxDirectMemorySize=64M -Xss512k
+    # depends_on:
+    #   - spotify-tokener
     networks:
       - kexobot
     restart: always
@@ -60,21 +60,21 @@ services:
     expose:
       - "2333"
 
-  spotify-tokener:
-    image: ghcr.io/topi314/spotify-tokener:master
-    container_name: spotify-tokener
-    <<: *hardened
-    mem_limit: 256m
-    shm_size: 64m
-    pids_limit: 200
-    read_only: true
-    tmpfs:
-      - /tmp
-    environment:
-      - TZ=Europe/Bratislava
-    networks:
-      - kexobot
-    restart: always
+  # Temporarily disabled — headless Chromium is too heavy for 1GB / micro Oracle VPS
+  # spotify-tokener:
+  #   image: ghcr.io/topi314/spotify-tokener:master
+  #   container_name: spotify-tokener
+  #   <<: *hardened
+  #   mem_limit: 256m
+  #   pids_limit: 200
+  #   read_only: true
+  #   tmpfs:
+  #     - /tmp
+  #   environment:
+  #     - TZ=Europe/Bratislava
+  #   networks:
+  #     - kexobot
+  #   restart: always
 
 networks:
   kexobot:
