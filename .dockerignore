@@ -6,19 +6,22 @@ __pycache__/
 .ruff_cache/
 .pytest_cache/
 .venv/
-.idea/
+build/
+dist/
+*.egg-info/
 .vscode/
 .github/
+.stfolder/
 
-*.pyc
+*.py[cod]
 .env
 .env.*
+secret.env
 .pre-commit-config.yaml
 AGENTS.md
 docker-compose.yml
-compose.yml
 .git
 .gitignore
+.stignore
+desktop.ini
 
-TODO.md
-README.md

@@ -12,14 +12,17 @@ venv/
 
 # Tool and build output
 .ruff_cache/
+.pytest_cache/
 build/
 dist/
+*.egg-info/
 
 # Local machine configuration and secrets
 .vscode/
 .env
 .env.*
 !.env.example
+secret.env
 AGENTS.md
 desktop.ini
 .stfolder/
