@@ -1,15 +1,20 @@
 graphs/
 video/
 lavalink/
+tests/
 __pycache__/
 .ruff_cache/
+.pytest_cache/
+.venv/
 .idea/
 .vscode/
+.github/
 
 *.pyc
-*.toml
 .env
 .env.*
+.pre-commit-config.yaml
+AGENTS.md
 docker-compose.yml
 compose.yml
 .git

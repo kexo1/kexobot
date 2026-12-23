@@ -1,20 +1,63 @@
-[tool.basedpyright]
-typeCheckingMode = "standard"
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
-reportMissingTypeStubs = false
-# Keep incomplete framework/dependency typing visible without making it a hard failure.
-reportUnknownMemberType = "warning"
-reportUnknownArgumentType = "warning"
-reportUnknownVariableType = "warning"
-reportUnknownParameterType = "warning"
-reportAny = false
-reportExplicitAny = false
-reportUnusedCallResult = false
+[project]
+name = "kexobot"
+version = "4.1.0"
+description = "KexoBOT: A multipurpose Discord bot for automation, music, and fun."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "aiohttp",
+    "asyncpraw",
+    "beautifulsoup4",
+    "davey",
+    "discord.py",
+    "dnspython",
+    "fake-useragent",
+    "httpx",
+    "komorebi-mpl",
+    "lxml",
+    "matplotlib",
+    "psutil",
+    "pymongo",
+    "PyNaCl",
+    "python-dotenv",
+    "sonolink",
+    "tzdata",
+    "unidecode",
+]
 
-reportOptionalMemberAccess = "error"
-reportOptionalSubscript = "error"
-reportPossiblyUnboundVariable = "error"
-reportArgumentType = "error"
-reportReturnType = "error"
-reportAssignmentType = "error"
-reportRedeclaration = "error"
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    "ty",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/app"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["E501"]
+
+[tool.ty.environment]
+python-version = "3.13"
+root = ["./src"]
+
+[tool.ty.src]
+include = ["src", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

@@ -1,5 +1,5 @@
 # Generated project data
-text_files/
+text-files/
 video/
 graphs/
 lavalink/plugins/
@@ -20,6 +20,7 @@ dist/
 .env
 .env.*
 !.env.example
+AGENTS.md
 desktop.ini
 .stfolder/
 .stignore

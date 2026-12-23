@@ -1,8 +1,6 @@
 # ---- Builder Stage ----
-# This stage installs dependencies, including from git
 FROM python:3.15.2-alpine AS builder
 
-# Install build-time dependencies
 RUN apk add --no-cache \
     git \
     build-base \
@@ -13,42 +11,34 @@ RUN apk add --no-cache \
 
 WORKDIR /kexobot
 
-# Create a virtual environment to keep dependencies isolated
 RUN python -m venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-# Copy and install Python requirements
-COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade -r requirements.txt
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN pip install --no-cache-dir --upgrade .
 
+# ---- Runtime Stage ----
 FROM python:3.15.2-alpine
 
-# Create a non-root user for security
 RUN addgroup -g 1001 -S botuser && \
     adduser -S -D -H -u 1001 -s /sbin/nologin -G botuser botuser
 
 WORKDIR /kexobot
 
-# Copy the virtual environment from the builder stage
 COPY --from=builder /opt/venv /opt/venv
-
-# Copy the application code
 COPY . .
 
-# Set ownership and switch to non-root user
 RUN chown -R botuser:botuser /kexobot
 USER botuser
 
-# Create a writable directory for Matplotlib config
 RUN mkdir -p /tmp/matplotlib && chown -R botuser:botuser /tmp/matplotlib
 
-# Set environment variables for runtime
 ENV PATH="/opt/venv/bin:$PATH"
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PYTHONPATH=/kexobot \
+    PYTHONPATH=/kexobot/src \
     PYTHONOPTIMIZE=1 \
     MPLCONFIGDIR=/tmp/matplotlib
 
-# Command to run the application
 CMD ["python", "-m", "app.main"]
