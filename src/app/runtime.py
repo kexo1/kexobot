@@ -26,7 +26,6 @@ from app.client import KexoBotClient
 from app.config.discord import (
     CHANNEL_ID_FREE_STUFF_CHANNEL,
     CHANNEL_ID_GAME_CRACKS_CHANNEL,
-    CHANNEL_ID_GAME_UPDATES_CHANNEL,
 )
 from app.config.env import (
     API_WORDNIK,
@@ -115,7 +114,6 @@ class KexoBot:
 
         self.lavalink_server_manager: LavalinkServerManager | None = None
 
-        self._channel_game_updates: discord.TextChannel | None = None
         self._channel_game_cracks: discord.TextChannel | None = None
         self._channel_free_stuff: discord.TextChannel | None = None
 
@@ -192,10 +190,6 @@ class KexoBot:
 
     async def _fetch_channels(self) -> None:
         """Fetch all channels for the bot."""
-        self._channel_game_updates = cast(
-            discord.TextChannel,
-            await self.bot.fetch_channel(CHANNEL_ID_GAME_UPDATES_CHANNEL),
-        )
         self._channel_game_cracks = cast(
             discord.TextChannel,
             await self.bot.fetch_channel(CHANNEL_ID_GAME_CRACKS_CHANNEL),
@@ -227,10 +221,6 @@ class KexoBot:
         """Define classes for the bot."""
         reddit_agent = _require_initialized(self._reddit_agent, "Reddit client")
         session = _require_initialized(self.session, "HTTP session")
-        game_updates_channel = _require_initialized(
-            self._channel_game_updates,
-            "Game updates channel",
-        )
         free_stuff_channel = _require_initialized(
             self._channel_free_stuff,
             "Free stuff channel",
@@ -244,7 +234,6 @@ class KexoBot:
         self._content_monitor = ContentMonitor(
             self.bot.config_manager,
             session,
-            game_updates_channel,
             free_stuff_channel,
             user_kexo,
         )
@@ -267,10 +256,6 @@ class KexoBot:
         It runs the classes in a round-robin fashion.
         """
         reddit_fetcher = _require_initialized(self._reddit_fetcher, "Reddit fetcher")
-        content_monitor = _require_initialized(
-            self._content_monitor,
-            "Content monitor",
-        )
         _require_initialized(self._sfd_servers, "SFD servers")
         # now = datetime.now(ZoneInfo("Europe/Bratislava"))
 
@@ -278,11 +263,7 @@ class KexoBot:
             self._main_loop_counter = 1
             await reddit_fetcher.freegamefindings()
 
-        elif self._main_loop_counter == 1:
-            self._main_loop_counter = 2
-            await content_monitor.online_fix()
-
-        elif self._main_loop_counter == 2:
+        else:
             self._main_loop_counter = 0
             await reddit_fetcher.crackwatch()
 

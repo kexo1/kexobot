@@ -10,7 +10,7 @@
 
 Discord Python bot used for:
 
-- **Automation** — Manages a MongoDB database, fetches Superfighters Deluxe server status, and scrapes game updates/giveaways from Reddit, Online-Fix, and Alienware Arena
+- **Automation** — Manages a MongoDB database, fetches Superfighters Deluxe server status, and scrapes game updates/giveaways from Reddit and Alienware Arena
 - **Music** — Uses `sonolink` with a bundled Lavalink v4 node (and public Lavalink fallback) to play YouTube, SoundCloud, and radio streams
 - **Fun** — Includes commands for trolling friends, jokes, and pulling memes from Reddit
 

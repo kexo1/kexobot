@@ -1,9 +1,5 @@
 """Scraping and content-monitoring configuration."""
 
-############################# Online-Fix ############################
-SITE_URL_ONLINEFIX = "https://online-fix.me/"
-ICON_ONLINEFIX = "https://online-fix.me/apple-touch-icon.png"
-
 ############################# AlienwareArena ############################
 ALIENWAREARENA_MAX_RESULTS = 3
 SITE_URL_ALIENWAREARENA = (
