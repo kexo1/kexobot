@@ -10,7 +10,7 @@
 
 Discord Python bot used for:
 
-- **Automation** — Manages a MongoDB database, fetches Superfighters Deluxe server status, and scrapes game updates/giveaways from Reddit and Alienware Arena
+- **Automation** — Manages a MongoDB database and scrapes game updates/giveaways from Reddit and Alienware Arena
 - **Music** — Uses `sonolink` with a bundled Lavalink v4 node (and public Lavalink fallback) to play YouTube, SoundCloud, and radio streams
 - **Fun** — Includes commands for trolling friends, jokes, and pulling memes from Reddit
 
@@ -28,7 +28,7 @@ docker compose up -d --build
 Starts `kexobot` and `lavalink` (auto-downloads plugins into the `lavalink-plugins` volume) on a shared Docker network. An optional `spotify-tokener` service is commented out in `docker-compose.yml` for higher-RAM hosts.
 
 ## Local Development
-Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
+Requires Python 3.15+ and [uv](https://docs.astral.sh/uv/).
 ```bash
 uv pip install --system --upgrade -e ".[dev]"
 python -m app.main
@@ -48,7 +48,6 @@ pytest
 - [Lavalink](https://github.com/lavalink-devs/Lavalink) — Standalone audio sending node
 - [httpx](https://www.python-httpx.org/) & [BeautifulSoup](https://www.crummy.com/software/BeautifulSoup/) — Async HTTP client and HTML scraping
 - [pymongo](https://www.mongodb.com/docs/languages/python/pymongo-driver/current/) — Async MongoDB driver for Python
-- [matplotlib](https://matplotlib.org/) — Library for static and interactive visualizations
 
 ## Acknowledgments
 - **the.om** — Help with embed timeouts and fixing Discord wrapper / wavelink compatibility issues in Docker

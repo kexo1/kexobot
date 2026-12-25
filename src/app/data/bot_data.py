@@ -75,21 +75,6 @@ class BotConfigManager:
         self._snapshot[key] = copy.deepcopy(data)
         return data
 
-    def get_cached(self, key: str) -> Any | None:
-        """Get data from cache only, without hitting the database.
-
-        Parameters
-        ----------
-        key: str
-            Cache key.
-
-        Returns
-        -------
-        Any | None
-            Cached data if present, else ``None``.
-        """
-        return self._cache.get(key)
-
     async def save(self, key: str, query: dict[str, Any]) -> None:
         """Persist data to MongoDB only if it has changed.
 
@@ -129,14 +114,3 @@ class BotConfigManager:
         """
         for key in list(self._cache.keys()):
             await self.save(key, query)
-
-    def invalidate(self, key: str) -> None:
-        """Remove a key from cache, forcing reload from DB on next ``get()``.
-
-        Parameters
-        ----------
-        key: str
-            Cache key to invalidate.
-        """
-        self._cache.pop(key, None)
-        self._snapshot.pop(key, None)

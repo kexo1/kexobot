@@ -1,101 +1,182 @@
+from __future__ import annotations
+
+import logging
 import random
-import re
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import discord
+import httpx
 from discord import app_commands
 from discord.ext import commands
 
-from app.config.music import (
-    API_RADIOGARDEN_LISTEN,
-    API_RADIOGARDEN_PAGE,
-    API_RADIOGARDEN_PLACES,
-    API_RADIOGARDEN_SEARCH,
-)
+from app.config.music import API_RADIO_BROWSER_SERVERS, RADIO_BROWSER_USER_AGENT
 from app.music.playback import MusicPlaybackService
 from app.response_handler import defer_interaction, send
-from app.utils import make_http_request
 
 if TYPE_CHECKING:
     from app.client import KexoBotClient
 
+logger = logging.getLogger(__name__)
 
-def _parse_radiomap_stream_url(url: str) -> str:
-    channel_id = url.rstrip("/").split("/")[-1]
-    return f"{API_RADIOGARDEN_LISTEN}{channel_id}/channel.mp3"
+
+@dataclass(frozen=True, slots=True)
+class RadioStation:
+    """Normalized radio station entry returned by Radio Browser."""
+
+    name: str
+    stream_url: str
+    country: str
+    country_code: str
+    hls: bool
+    bitrate: int
+
+
+def build_station_search_params(
+    *,
+    station: str = "",
+    country: str = "",
+    limit: int = 15,
+) -> dict[str, str]:
+    """Build query parameters for Radio Browser's ``/json/stations/search`` endpoint."""
+    params: dict[str, str] = {
+        "hidebroken": "true",
+        "lastcheckok": "1",
+        "limit": str(limit),
+    }
+    cleaned_station = station.strip()
+    if cleaned_station:
+        params["name"] = cleaned_station
+        params["order"] = "clickcount"
+        params["reverse"] = "true"
+    else:
+        params["order"] = "random"
+
+    cleaned_country = country.strip()
+    if cleaned_country:
+        if len(cleaned_country) == 2 and cleaned_country.isalpha():
+            params["countrycode"] = cleaned_country.upper()
+        else:
+            params["country"] = cleaned_country.title()
+
+    return params
+
+
+def parse_radio_stations(payload: object) -> list[RadioStation]:
+    """Parse raw Radio Browser JSON into valid ``RadioStation`` objects."""
+    if not isinstance(payload, list):
+        return []
+
+    stations: list[RadioStation] = []
+    for item in payload:
+        if not isinstance(item, dict):
+            continue
+        raw_url = item.get("url_resolved") or item.get("url")
+        if not isinstance(raw_url, str):
+            continue
+        stream_url = raw_url.strip()
+        if not stream_url.startswith(("http://", "https://")):
+            continue
+
+        raw_name = item.get("name")
+        name = (
+            raw_name.strip()
+            if isinstance(raw_name, str) and raw_name.strip()
+            else stream_url
+        )
+        raw_country = item.get("country")
+        country = raw_country.strip() if isinstance(raw_country, str) else ""
+        raw_code = item.get("countrycode")
+        country_code = raw_code.strip().upper() if isinstance(raw_code, str) else ""
+        raw_hls = item.get("hls")
+        hls = bool(raw_hls) if isinstance(raw_hls, (bool, int)) else False
+        raw_bitrate = item.get("bitrate")
+        bitrate = raw_bitrate if isinstance(raw_bitrate, int) else 0
+
+        stations.append(
+            RadioStation(
+                name=name,
+                stream_url=stream_url,
+                country=country,
+                country_code=country_code,
+                hls=hls,
+                bitrate=bitrate,
+            )
+        )
+    return stations
+
+
+def select_best_station(
+    stations: list[RadioStation],
+    *,
+    country_filter: str = "",
+    pick_random: bool = False,
+) -> RadioStation | None:
+    """Pick the best Lavalink-friendly station (preferring non-HLS streams)."""
+    candidates = stations
+    cleaned_country = country_filter.strip().lower()
+    if cleaned_country:
+        candidates = [
+            s
+            for s in stations
+            if cleaned_country in s.country.lower()
+            or cleaned_country == s.country_code.lower()
+        ]
+
+    if not candidates:
+        return None
+
+    direct_streams = [s for s in candidates if not s.hls]
+    pool = direct_streams or candidates
+    return random.choice(pool) if pick_random else pool[0]
 
 
 class RadioCommands(commands.Cog):
-    """Commands for finding and playing RadioGarden stations."""
+    """Commands for finding and playing internet radio stations via Radio Browser."""
 
-    def __init__(self, bot: "KexoBotClient"):
+    def __init__(self, bot: KexoBotClient) -> None:
         self._bot = bot
         self._session = bot.session
         self._playback = MusicPlaybackService(bot)
-        self._radiomap_cache: list[str] = []
 
     radio = app_commands.Group(name="radio", description="All radio commands")
 
-    @radio.command(name="random", description="Gets random radio from RadioMap.")
+    @radio.command(name="random", description="Plays a random live radio station.")
     @app_commands.describe(
+        country="Optional country name or 2-letter code (e.g. Slovakia, SK, Japan).",
         play_next="If enabled, inserts the station at the top of queue.",
     )
     @app_commands.checks.cooldown(1, 4, key=lambda i: i.user.id)
     @app_commands.guild_only()
     async def radio_random(
-        self, ctx: discord.Interaction, play_next: bool = False
+        self,
+        ctx: discord.Interaction,
+        country: str = "",
+        play_next: bool = False,
     ) -> None:
-        """Gets a random radio station from RadioMap and plays it."""
+        """Pick a random working radio station from Radio Browser and play it."""
         await defer_interaction(ctx)
 
-        place_ids = await self._get_radiomap_data()
-        if not place_ids:
-            await send(ctx, code="RADIOMAP_ERROR")
+        params = build_station_search_params(country=country, limit=15)
+        stations = await self._search_stations(params)
+        if stations is None:
+            await send(ctx, code="RADIO_ERROR")
             return
 
-        place_id = random.choice(place_ids)
-
-        response = await make_http_request(
-            self._session,
-            f"{API_RADIOGARDEN_PAGE}{place_id}/channels",
-            headers={"accept": "application/json"},
-        )
-        if not response:
-            await send(ctx, code="RADIOMAP_ERROR")
+        chosen = select_best_station(stations, pick_random=True)
+        if chosen is None:
+            if country.strip():
+                await send(ctx, code="RADIO_NO_STATION_FOUND", search=country.strip())
+            else:
+                await send(ctx, code="RADIO_ERROR")
             return
 
-        try:
-            data = response.json()
-            station_id = data["data"]["content"][0]["items"][0]["page"]["url"].split(
-                "/"
-            )[-1]
-        except (KeyError, IndexError, ValueError):
-            await send(ctx, code="RADIOMAP_ERROR")
-            return
-        response = await make_http_request(
-            self._session,
-            f"{API_RADIOGARDEN_LISTEN}{station_id}/channel.mp3",
-            headers={"accept": "application/json"},
-        )
-        if not response:
-            await send(ctx, code="RADIOMAP_ERROR")
-            return
+        await self._playback.execute_play(ctx, chosen.stream_url, play_next)
 
-        response_text = response.text
-        url_match = re.search(
-            r'(?:href="|Redirecting to )(https?://[^"\s]+)', response_text
-        )
-        if not url_match:
-            await send(ctx, code="RADIOMAP_ERROR")
-            return
-
-        station = url_match.group(1).removesuffix(".")
-        await self._playback.execute_play(ctx, station, play_next)
-
-    @radio.command(name="play", description="Search and play radio from RadioGarden")
+    @radio.command(name="play", description="Search and play a live radio station.")
     @app_commands.describe(
         station="Radio station name to search for.",
-        country="Optional country filter (exact RadioGarden country name).",
+        country="Optional country name or 2-letter code (e.g. Slovakia, SK, GB).",
         play_next="If enabled, inserts the station at the top of queue.",
     )
     @app_commands.checks.cooldown(1, 4, key=lambda i: i.user.id)
@@ -107,75 +188,66 @@ class RadioCommands(commands.Cog):
         country: str = "",
         play_next: bool = False,
     ) -> None:
-        """Search and play a radio station from RadioGarden."""
-        encoded_station = discord.utils.escape_markdown(station)
-        response = await make_http_request(
-            self._session,
-            f"{API_RADIOGARDEN_SEARCH}{encoded_station}",
-            headers={"accept": "application/json"},
-        )
-        if not response:
-            await send(ctx, code="RADIOMAP_ERROR")
+        """Search and play a radio station via Radio Browser."""
+        await defer_interaction(ctx)
+
+        params = build_station_search_params(station=station, country=country, limit=15)
+        stations = await self._search_stations(params)
+        if stations is None:
+            await send(ctx, code="RADIO_ERROR")
             return
 
-        try:
-            data = response.json()
-            if not data["hits"]["hits"]:
-                await send(ctx, code="RADIOMAP_NO_STATION_FOUND", search=station)
-                return
+        chosen = select_best_station(stations)
 
-            for station_data in data["hits"]["hits"]:
-                station_source = station_data["_source"]["page"]
-                if (
-                    country
-                    and country.lower()
-                    not in station_source["country"]["title"].lower()
-                ):
-                    continue
-                stream_url = _parse_radiomap_stream_url(station_source["url"])
-                redirect_response = await make_http_request(
-                    self._session,
-                    stream_url,
+        # Fallback: Radio Browser's `country` parameter is case-sensitive, so if a
+        # multi-word country name missed (e.g. "United States of America"), retry
+        # without the server-side country filter and match client-side.
+        cleaned_country = country.strip()
+        if chosen is None and cleaned_country and len(cleaned_country) > 2:
+            fallback_params = build_station_search_params(station=station, limit=50)
+            fallback_stations = await self._search_stations(fallback_params)
+            if fallback_stations is None:
+                await send(ctx, code="RADIO_ERROR")
+                return
+            chosen = select_best_station(
+                fallback_stations, country_filter=cleaned_country
+            )
+
+        if chosen is None:
+            await send(ctx, code="RADIO_NO_STATION_FOUND", search=station)
+            return
+
+        await self._playback.execute_play(ctx, chosen.stream_url, play_next)
+
+    async def _search_stations(
+        self, params: dict[str, str]
+    ) -> list[RadioStation] | None:
+        """Query Radio Browser mirrors in random order until one succeeds."""
+        servers = list(API_RADIO_BROWSER_SERVERS)
+        random.shuffle(servers)
+        headers = {
+            "User-Agent": RADIO_BROWSER_USER_AGENT,
+            "Accept": "application/json",
+        }
+
+        for base_url in servers:
+            url = f"{base_url}/json/stations/search"
+            try:
+                response = await self._session.get(
+                    url,
+                    params=params,
+                    headers=headers,
+                    timeout=5.0,
                 )
-                if not redirect_response:
-                    continue
-                stream_url = redirect_response.headers.get("Location", stream_url)
-                if not stream_url:
-                    continue
+                response.raise_for_status()
+                return parse_radio_stations(response.json())
+            except httpx.HTTPError, ValueError:
+                logger.warning("[Radio] Radio Browser mirror failed: %s", base_url)
 
-                await self._playback.execute_play(ctx, stream_url, play_next)
-                return
-
-            await send(ctx, code="RADIOMAP_NO_STATION_FOUND", search=station)
-        except (KeyError, ValueError):
-            await send(ctx, code="RADIOMAP_ERROR")
-
-    async def _get_radiomap_data(self) -> list[str]:
-        """Get radio map data with caching."""
-        if self._radiomap_cache:
-            return self._radiomap_cache
-
-        response = await make_http_request(
-            self._session,
-            API_RADIOGARDEN_PLACES,
-            headers={"accept": "application/json"},
-        )
-        if not response:
-            return self._radiomap_cache
-
-        data = response.json()
-        if "data" in data and "list" in data["data"]:
-            place_ids = [
-                item["url"].split("/")[-1]
-                for item in data["data"]["list"]
-                if "url" in item
-            ]
-            self._radiomap_cache = place_ids
-            return place_ids
-        return []
+        return None
 
 
-async def setup(bot: "KexoBotClient") -> None:
+async def setup(bot: KexoBotClient) -> None:
     cog = RadioCommands(bot)
     await bot.add_cog(cog)
     bot.tree.add_command(cog.radio, override=True)

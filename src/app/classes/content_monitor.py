@@ -24,12 +24,10 @@ class ContentMonitor:
         config_manager: BotConfigManager,
         session: httpx.AsyncClient,
         free_stuff_channel: discord.TextChannel,
-        user_kexo: discord.User | None = None,
     ) -> None:
         self._config_manager = config_manager
         self._session = session
         self._free_stuff_channel = free_stuff_channel
-        self._user_kexo = user_kexo
 
     async def alienware_arena(self) -> None:
         """Checks for free games from Alienware Arena."""

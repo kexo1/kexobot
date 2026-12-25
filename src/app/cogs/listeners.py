@@ -30,7 +30,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def is_bot_node_connected(bot: "KexoBotClient") -> bool:
+def is_bot_node_connected(bot: KexoBotClient) -> bool:
     return bot.state.is_node_ready(getattr(bot, "node", None))
 
 
@@ -58,7 +58,7 @@ class Listeners(commands.Cog):
         The bot instance that this cog is associated with.
     """
 
-    def __init__(self, bot: "KexoBotClient"):
+    def __init__(self, bot: KexoBotClient):
         self._bot = bot
 
     async def _reconnect_once(self) -> None:
@@ -132,7 +132,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_sonolink_track_start(
-        self, player: "KexoPlayer", payload: TrackStartEvent
+        self, player: KexoPlayer, payload: TrackStartEvent
     ) -> None:
         """This event is triggered when a track starts playing.
 
@@ -172,7 +172,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_sonolink_websocket_closed(
-        self, player: "KexoPlayer", payload: WebSocketClosedEvent
+        self, player: KexoPlayer, payload: WebSocketClosedEvent
     ) -> None:
         """This event is triggered when the websocket connection to the node is closed.
 
@@ -206,7 +206,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_sonolink_track_exception(
-        self, player: "KexoPlayer", payload: TrackExceptionEvent
+        self, player: KexoPlayer, payload: TrackExceptionEvent
     ) -> None:
         """This event is triggered when a track encounters an exception.
 
@@ -235,7 +235,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_sonolink_track_stuck(
-        self, player: "KexoPlayer", payload: TrackStuckEvent
+        self, player: KexoPlayer, payload: TrackStuckEvent
     ) -> None:
         """This event is triggered when a track gets stuck.
 
@@ -264,7 +264,7 @@ class Listeners(commands.Cog):
 
     @commands.Cog.listener()
     async def on_sonolink_player_disconnect(
-        self, player: "KexoPlayer", payload: PlayerDisconnectEvent
+        self, player: KexoPlayer, payload: PlayerDisconnectEvent
     ) -> None:
         """This event is triggered when a player gets disconnected due to inactivity.
 
@@ -325,6 +325,6 @@ class Listeners(commands.Cog):
             )
 
 
-async def setup(bot: "KexoBotClient") -> None:
+async def setup(bot: KexoBotClient) -> None:
     """Adds the Listeners cog to the bot."""
     await bot.add_cog(Listeners(bot))

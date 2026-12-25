@@ -31,8 +31,8 @@ def _no_tracks_found(search: str) -> discord.Embed:
     return make_embed(f":x: No tracks were found for `{search}`.")
 
 
-def _radiomap_no_station_found(search: str) -> discord.Embed:
-    return make_embed(f":x: No station found with name {search}.")
+def _radio_no_station_found(search: str) -> discord.Embed:
+    return make_embed(f":x: No radio station found for `{search}`.")
 
 
 def _queue_track_removed(title: str, uri: str) -> discord.Embed:
@@ -77,11 +77,11 @@ RESPONSE_CODES: dict[str, discord.Embed | ResponseBuilder] = {
     ),
     "NO_TRACKS_FOUND": _no_tracks_found,
     "NO_TRACKS_IN_QUEUE": make_embed("Queue is empty."),
-    "RADIOMAP_ERROR": make_embed(
-        ":x: Failed to get response from RadioMap API, try again later.",
+    "RADIO_ERROR": make_embed(
+        ":x: Failed to get response from Radio Browser API, try again later.",
         color=COLOR_RED,
     ),
-    "RADIOMAP_NO_STATION_FOUND": _radiomap_no_station_found,
+    "RADIO_NO_STATION_FOUND": _radio_no_station_found,
     "JOKE_TIMEOUT": make_embed(
         ":x: Failed to get joke, try again later.", color=COLOR_RED
     ),

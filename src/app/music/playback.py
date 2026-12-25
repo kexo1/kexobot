@@ -304,7 +304,7 @@ class MusicPlaybackService:
             await channel.connect(cls=player_cls, timeout=20)
             return True
 
-        except (discord.Forbidden, discord.ClientException):
+        except discord.Forbidden, discord.ClientException:
             await send(ctx, code="NO_PERMISSIONS", ephemeral=False)
             return False
 

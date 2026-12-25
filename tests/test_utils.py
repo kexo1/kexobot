@@ -6,7 +6,7 @@ from typing import cast
 from sonolink import models as sl_models
 
 from app.music.playback import get_search_prefix
-from app.utils import average, fix_audio_title, strip_text
+from app.utils import fix_audio_title, strip_text
 
 
 def test_fix_audio_title_escapes_brackets_and_strips_markers() -> None:
@@ -31,9 +31,8 @@ def test_fix_audio_title_falls_back_to_uri_for_unknown_title() -> None:
     assert fix_audio_title(track) == "example.comstream"
 
 
-def test_strip_text_and_average() -> None:
+def test_strip_text() -> None:
     assert strip_text("Game Key Giveaway", ("Key", "Giveaway")) == "Game"
-    assert average([10, 20, 30]) == 20.0
 
 
 def test_get_search_prefix() -> None:

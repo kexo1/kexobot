@@ -43,7 +43,7 @@ class LavalinkServerManager:
         List of offline lavalink servers.
     """
 
-    def __init__(self, bot: "KexoBotClient", session: httpx.AsyncClient) -> None:
+    def __init__(self, bot: KexoBotClient, session: httpx.AsyncClient) -> None:
         self._bot = bot
         self._session = session
         self._cached_lavalink_servers = self._bot.cached_lavalink_servers

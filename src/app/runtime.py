@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import socket
 from collections.abc import Awaitable, Callable
 from datetime import datetime
 from typing import Any, cast
@@ -21,7 +20,6 @@ from app.bot_state import BotState
 from app.classes.content_monitor import ContentMonitor
 from app.classes.lavalink_server import LavalinkServerManager
 from app.classes.reddit_fetcher import RedditFetcher
-from app.classes.sfd_servers import SFDServers
 from app.client import KexoBotClient
 from app.config.discord import (
     CHANNEL_ID_FREE_STUFF_CHANNEL,
@@ -87,9 +85,6 @@ class KexoBot:
         self.bot = bot
         self.background_tasks = BotBackgroundTasks(bot, self)
         self.session: httpx.AsyncClient | None = None
-        self._user_kexo: discord.User | None = None
-        self._subreddit_cache: dict[str, Any] | None = None
-        self._hostname: str = socket.gethostname()
         self._main_loop_counter: int = 0
         self._is_shutdown = False
 
@@ -110,9 +105,6 @@ class KexoBot:
         self._reddit_fetcher: RedditFetcher | None = None
         self._content_monitor: ContentMonitor | None = None
         self._lavalink_server_manager: LavalinkServerManager | None = None
-        self._sfd_servers: SFDServers | None = None
-
-        self.lavalink_server_manager: LavalinkServerManager | None = None
 
         self._channel_game_cracks: discord.TextChannel | None = None
         self._channel_free_stuff: discord.TextChannel | None = None
@@ -168,9 +160,8 @@ class KexoBot:
         self.background_tasks.start()
 
     async def initialize(self) -> None:
-        """Initialize classes and fetch all channels and users."""
+        """Initialize classes and fetch all channels."""
         self._create_reddit_agent()
-        await self._fetch_users()
         await self._fetch_channels()
         await self._fetch_cached_lavalink_servers()
         self._load_humor_api_tokens()
@@ -229,13 +220,11 @@ class KexoBot:
             self._channel_game_cracks,
             "Game cracks channel",
         )
-        user_kexo = _require_initialized(self._user_kexo, "Kexo user")
 
         self._content_monitor = ContentMonitor(
             self.bot.config_manager,
             session,
             free_stuff_channel,
-            user_kexo,
         )
 
         self._reddit_fetcher = RedditFetcher(
@@ -246,7 +235,6 @@ class KexoBot:
             game_cracks_channel,
             self.bot.subreddit_icons,
         )
-        self._sfd_servers = SFDServers(self._bot_config, session)
         self._lavalink_server_manager = LavalinkServerManager(self.bot, session)
 
     async def main_loop(self) -> None:
@@ -256,19 +244,22 @@ class KexoBot:
         It runs the classes in a round-robin fashion.
         """
         reddit_fetcher = _require_initialized(self._reddit_fetcher, "Reddit fetcher")
-        _require_initialized(self._sfd_servers, "SFD servers")
-        # now = datetime.now(ZoneInfo("Europe/Bratislava"))
+        content_monitor = _require_initialized(
+            self._content_monitor,
+            "Content monitor",
+        )
 
         if self._main_loop_counter == 0:
             self._main_loop_counter = 1
             await reddit_fetcher.freegamefindings()
 
+        elif self._main_loop_counter == 1:
+            self._main_loop_counter = 2
+            await content_monitor.alienware_arena()
+
         else:
             self._main_loop_counter = 0
             await reddit_fetcher.crackwatch()
-
-        # if now.minute % 6 == 0 and self._hostname != LOCAL_MACHINE_NAME:
-        #    await self._sfd_servers.update_stats(now)
 
     async def hourly_loop(self) -> None:
         """Hourly loop for the bot.
@@ -341,11 +332,6 @@ class KexoBot:
         await self.bot.change_presence(status=discord.Status.online, activity=activity)
         logger.info(f"[API] Presence set to: {word}")
 
-    async def _fetch_users(self) -> None:
-        """Fetch users for the bot."""
-        self._user_kexo = await self.bot.fetch_user(402221830930432000)
-        logger.info(f"[Starter] User {self._user_kexo.name} fetched.")
-
     def _create_http_sessions(self) -> None:
         """Create an httpx session for the bot."""
         self.session = httpx.AsyncClient()
@@ -392,6 +378,9 @@ class KexoBot:
 
 def create_bot() -> KexoBotClient:
     """Create the Discord client and its runtime dependencies."""
+    # Voice encryption is handled by Lavalink/sonolink, not discord.VoiceClient.
+    discord.VoiceClient.warn_nacl = False
+    discord.VoiceClient.warn_dave = False
     bot = KexoBotClient(command_prefix=commands.when_mentioned, intents=intents)
     runtime = KexoBot(bot)
     bot.runtime = runtime

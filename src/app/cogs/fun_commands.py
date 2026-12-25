@@ -67,7 +67,7 @@ class FunCommands(commands.Cog):
         The bot instance that this cog is associated with.
     """
 
-    def __init__(self, bot: "KexoBotClient") -> None:
+    def __init__(self, bot: KexoBotClient) -> None:
         self._bot = bot
         self._bot_config = self._bot.bot_config
         self._user_mgr = self._bot.user_data_manager
@@ -517,6 +517,6 @@ class FunCommands(commands.Cog):
         return token
 
 
-async def setup(bot: "KexoBotClient"):
+async def setup(bot: KexoBotClient):
     """This function sets up the FunCommands cog."""
     await bot.add_cog(FunCommands(bot))

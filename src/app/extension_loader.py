@@ -18,6 +18,7 @@ COG_EXTENSIONS = (
     "node_commands",
     "sfd_commands",
     "music_commands",
+    "queue_commands",
     "radio_commands",
     "listeners",
 )

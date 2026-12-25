@@ -132,7 +132,7 @@ class Queue(commands.Cog):
         The bot instance that this cog is associated with.
     """
 
-    def __init__(self, bot: "KexoBotClient") -> None:
+    def __init__(self, bot: KexoBotClient) -> None:
         self._bot = bot
 
     @app_commands.command(name="queue", description="Shows the current queue")
@@ -293,6 +293,6 @@ class Queue(commands.Cog):
         await send(ctx, code="QUEUE_CLEARED", ephemeral=False)
 
 
-async def setup(bot: "KexoBotClient") -> None:
+async def setup(bot: KexoBotClient) -> None:
     """This function sets up the Queue cog."""
     await bot.add_cog(Queue(bot))

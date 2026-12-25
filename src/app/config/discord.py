@@ -7,6 +7,3 @@ CHANNEL_ID_FREE_STUFF_CHANNEL = 1081883673902714953
 
 ############################ Icons ############################
 ICON_YOUTUBE = "https://freelogopng.com/images/all_img/1656501968youtube-icon-png.png"
-ICON_DISCORD = (
-    "https://img.icons8.com/?size=100&id=M725CLW4L7wE&format=png&color=000000"
-)

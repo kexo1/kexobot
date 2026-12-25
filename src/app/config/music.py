@@ -7,11 +7,14 @@ from enum import Enum
 ############################# Lavalink ############################
 LAVALINK_URL = os.getenv("LAVALINK_URL", "http://lavalink:2333")
 
-############################# Radio Garden API URLs ############################
-API_RADIOGARDEN_PLACES = "https://radio.garden/api/ara/content/places"
-API_RADIOGARDEN_PAGE = "https://radio.garden/api/ara/content/page/"
-API_RADIOGARDEN_SEARCH = "https://radio.garden/api/search?q="
-API_RADIOGARDEN_LISTEN = "https://radio.garden/api/ara/content/listen/"
+############################# Radio Browser API ############################
+API_RADIO_BROWSER_SERVERS: tuple[str, ...] = (
+    "https://de1.api.radio-browser.info",
+    "https://fi1.api.radio-browser.info",
+    "https://de2.api.radio-browser.info",
+    "https://all.api.radio-browser.info",
+)
+RADIO_BROWSER_USER_AGENT = "KexoBOT/4.1"
 
 ############################# Music Sources ############################
 MUSIC_SOURCES = [

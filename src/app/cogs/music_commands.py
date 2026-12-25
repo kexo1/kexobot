@@ -44,7 +44,7 @@ class MusicCommands(commands.Cog):
         The bot instance that this cog is associated with.
     """
 
-    def __init__(self, bot: "KexoBotClient"):
+    def __init__(self, bot: KexoBotClient):
         self._bot = bot
         self._playback = MusicPlaybackService(bot)
 
@@ -658,7 +658,7 @@ class MusicCommands(commands.Cog):
         return embed
 
 
-async def setup(bot: "KexoBotClient") -> None:
+async def setup(bot: KexoBotClient) -> None:
     """Setup function for the MusicCommands cog."""
     cog = MusicCommands(bot)
     await bot.add_cog(cog)

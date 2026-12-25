@@ -1,21 +1,16 @@
 from __future__ import annotations
 
-import datetime
-import os
 import random
 import time
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 import discord
 from discord import app_commands
 from discord.ext import commands
-from pymongo.asynchronous.collection import AsyncCollection
 
-from app.classes.sfd_servers import SFDServers
-from app.config.colors import COLOR_BLUE, COLOR_GREEN_SUCCESS, COLOR_RED, COLOR_RED_DARK
+from app.config.colors import COLOR_GREEN_SUCCESS, COLOR_RED, COLOR_RED_DARK
 from app.player_types import member_of
-from app.response_handler import defer_interaction, make_embed, send
-from app.utils import EmbedPaginator
+from app.response_handler import make_embed, send
 
 if TYPE_CHECKING:
     from app.client import KexoBotClient
@@ -24,148 +19,13 @@ if TYPE_CHECKING:
 host_authors: set[str] = set()
 
 
-def get_file_age(file_path: str) -> float:
-    if os.path.exists(file_path):
-        file_time = os.path.getmtime(file_path)
-        current_time = datetime.datetime.now().timestamp()
-        return current_time - file_time
-    return 0.0
-
-
 class SFDCommands(commands.Cog):
     slash_sfd = app_commands.Group(
-        name="sfd", description="Show Superfighters Deluxe stats and servers"
+        name="sfd", description="Superfighters Deluxe hosting commands"
     )
 
     def __init__(self, bot: KexoBotClient) -> None:
         self._bot = bot
-        self._bot_config: AsyncCollection[Any] = bot.bot_config
-        self._sfd_servers = SFDServers(self._bot_config, bot.session)
-        self._graphs_dir = os.path.join(os.getcwd(), "graphs")
-
-    async def get_sfd_servers(self, ctx: discord.Interaction) -> None:
-        """Method to fetch and display information about available SFD servers.
-
-        Parameters
-        ----------
-        ctx: :class:`discord.Interaction`
-            The context of the command invocation.
-        """
-        servers_dict, all_players = await self._sfd_servers.get_servers_info()
-        if servers_dict is None or all_players is None:
-            await send(ctx, embed=make_embed(":x: No servers found."))
-            return
-
-        # Cleaning up the server names and maps
-        servers_dict["server_name"] = [s.strip() for s in servers_dict["server_name"]]
-        servers_dict["maps"] = [m.strip() for m in servers_dict["maps"]]
-
-        server_name_char, map_char, stopped_at = 0, 0, 0
-        pages: list[discord.Embed] = []
-        embed = discord.Embed(title="Available Servers", color=COLOR_BLUE)
-
-        for i in range(len(servers_dict["server_name"])):
-            server_name_char += len(servers_dict["server_name"][i])
-            map_char += len(servers_dict["maps"][i])
-
-            embed = discord.Embed(
-                title="Available Servers",
-                color=COLOR_BLUE,
-            )
-            embed.set_footer(text=f"Total players: {all_players}")
-            additional_char = i - stopped_at
-            if (
-                server_name_char + additional_char > 1024
-                or map_char + additional_char > 1024
-            ) or (i == len(servers_dict["server_name"]) - 1 and not pages):
-                embed.add_field(
-                    name="Servers:",
-                    value="\n".join(servers_dict["server_name"][stopped_at : i - 1]),
-                )
-                embed.add_field(
-                    name="Current Map:",
-                    value="\n".join(servers_dict["maps"][stopped_at : i - 1]),
-                )
-                embed.add_field(
-                    name="Players:",
-                    value="\n".join(servers_dict["players"][stopped_at : i - 1]),
-                )
-                stopped_at = i
-                server_name_char, map_char = 0, 0
-                pages.append(embed)
-
-        if len(pages) == 1:
-            await send(ctx, embed=embed)
-        else:
-            view = EmbedPaginator(pages)
-            await send(ctx, embed=pages[0], view=view)
-
-    async def get_sfd_server_info(
-        self,
-        ctx: discord.Interaction,
-        search: app_commands.Range[str, 1, 80],
-    ) -> None:
-        """Method to fetch and display information about a specific SFD server.
-
-        Parameters
-        ----------
-        ctx: :class:`discord.Interaction`
-            The context of the command invocation.
-        search: str
-            The name of the server to search for.
-        """
-        server = await self._sfd_servers.get_server(search)
-        if not server:
-            await send(ctx, embed=make_embed(":x: No server found."))
-            return
-
-        embed = discord.Embed(
-            title=server.server_name,
-            description=server.description,
-            color=COLOR_BLUE,
-        )
-        embed.set_footer(text=f"Version: {server.version}")
-        embed.add_field(name="Players:ㅤㅤ", value=server.players)
-        embed.add_field(name="Max Players:ㅤㅤ", value=server.max_players)
-        embed.add_field(name="Bots:ㅤㅤ", value=server.bots)
-        embed.add_field(name="Map Name:ㅤㅤ", value=server.map_name)
-        embed.add_field(name="Has Password:ㅤㅤ", value=server.has_password)
-        embed.add_field(name="Game Mode:ㅤㅤ", value=server.game_mode)
-        await send(ctx, embed=embed)
-
-    async def get_sfd_graph(
-        self,
-        ctx: discord.Interaction,
-        graph_range: str,
-        timezone: str = "New_York",
-    ) -> None:
-        """Method to fetch and display a graph of SFD server activity.
-
-        Parameters
-        ----------
-        ctx: :class:`discord.Interaction`
-            The context of the command invocation.
-        graph_range: str
-            The range of the graph (Day or Week).
-        timezone: str
-            The timezone to adjust time-based data on the graph.
-        """
-        await defer_interaction(ctx)
-
-        if graph_range == "Day":
-            filename = f"sfd_activity_day_{timezone}.png"
-            generator = self._sfd_servers.generate_graph_day
-        else:
-            filename = f"sfd_activity_week_{timezone}.png"
-            generator = self._sfd_servers.generate_graph_week
-
-        image_location = os.path.join(self._graphs_dir, filename)
-
-        if not os.path.exists(image_location) or get_file_age(image_location) >= 3600:
-            await generator(timezone)
-
-        file = discord.File(image_location, filename=filename)
-        await send(ctx, files=[file], embed=None)
 
     @slash_sfd.command(
         name="host",

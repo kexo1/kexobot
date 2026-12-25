@@ -3,8 +3,6 @@ import html
 import json
 import logging
 import time
-from collections.abc import Sequence
-from datetime import datetime
 from typing import Any, Literal, cast, overload
 
 import asyncpraw.models
@@ -59,24 +57,6 @@ def load_text_file(name: str) -> list[str]:
     """
     with open(f"text-files/{name}.txt", encoding="utf8") as f:
         return f.read().splitlines()
-
-
-def average(numbers: Sequence[float | int]) -> float:
-    """Calculate the average of a list of numbers.
-
-    Parameters
-    ----------
-    numbers: list
-        The list of numbers to calculate the average of.
-
-    Returns
-    -------
-    float
-        The average of the numbers in the list.
-    """
-    if not numbers:
-        return 0.0
-    return sum(numbers) / len(numbers)
 
 
 async def get_url_response_time(session: httpx.AsyncClient, url: str) -> int:
@@ -212,29 +192,6 @@ def make_now_playing_embed(track: sl_models.Playable) -> discord.Embed:
 
     embed.set_thumbnail(url=track.artwork)
     return embed
-
-
-def is_older_than(hours: int, custom_datetime: datetime) -> bool:
-    """Check if a given datetime is older than a specified number of hours.
-
-    Parameters
-    ----------
-    hours: int
-        The number of hours to check against.
-    custom_datetime: :class:`datetime.datetime`
-        The datetime to check.
-
-    Returns
-    -------
-    bool
-        True if the datetime is older than the specified number of hours, False otherwise.
-    """
-    current_time = datetime.now()
-
-    if custom_datetime.tzinfo is not None and current_time.tzinfo is None:
-        current_time = current_time.replace(tzinfo=custom_datetime.tzinfo)
-    time_difference = current_time - custom_datetime
-    return time_difference.total_seconds() > hours * 3600
 
 
 def find_track(player: sonolink.Player, to_find: str) -> int | None:
