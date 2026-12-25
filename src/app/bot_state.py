@@ -12,9 +12,9 @@ import sonolink
 from sonolink.models import AutoPlaySettings, CacheSettings, InactivitySettings
 
 from app.config.colors import COLOR_GREEN, COLOR_RED
-from app.config.music import LAVALINK_URL
 from app.data.bot_data import NodeCacheEntry
 from app.player_types import KexoPlayer
+from app.utils import is_same_track
 
 logger = logging.getLogger(__name__)
 
@@ -153,8 +153,7 @@ class BotState:
         """Attempt to connect to a lavalink node and wait for its READY payload."""
         try:
             logger.info("[Sonolink] Attempting to connect to node: %s", node.uri)
-            timeout = 20 if node.uri == LAVALINK_URL else 5
-            async with asyncio.timeout(timeout):
+            async with asyncio.timeout(5):
                 await node.connect()
                 await node._ready_event.wait()
             return self.is_node_ready(node)
@@ -297,6 +296,8 @@ class BotState:
         send_success_message: bool = True,
         send_failure_message: bool = True,
         search_callback: Callable[[], Awaitable[Any]] | None = None,
+        track: sonolink.models.Playable | None = None,
+        pre_switch_embed: discord.Embed | None = None,
     ) -> sonolink.Node | None:
         """Attempt to switch to a new node for audio playback or search retry.
 
@@ -315,6 +316,12 @@ class BotState:
             the node can successfully perform a search. If the callback times out or fails
             on all attempts for a node, the next node is tried. If all nodes are exhausted,
             returns None.
+        track: :class:`sonolink.models.Playable` | None
+            Explicit track to resume/replay on the new node (prevents auto-skip races
+            from overwriting ``player.current`` before the switch completes).
+        pre_switch_embed: :class:`discord.Embed` | None
+            Optional status embed sent after marking the guild as switching so concurrent
+            track events on the broken node are suppressed while Discord responds.
         """
         # Ensure guild and guild id exist
         guild_obj = cast(_HasID | None, getattr(player, "guild", None))
@@ -327,7 +334,8 @@ class BotState:
         if switching_map.get(guild_id):
             return
 
-        # Set switching to True for guild
+        # Set switching to True synchronously before any awaits so concurrent
+        # TrackEnd/TrackStart events on the failing node are ignored.
         switching_map[guild_id] = True
         excluded_nodes: set[str] = set()
         _node: sonolink.Node | None = cast(sonolink.Node | None, player.node)
@@ -335,15 +343,48 @@ class BotState:
             excluded_nodes.add(_node.uri)
 
         original_autoplay_mode: sonolink.AutoPlayMode = player.autoplay
-        if not search_callback:
-            await player.update(
-                autoplay_settings=AutoPlaySettings(
-                    mode=sonolink.AutoPlayMode.DISABLED,
-                )
-            )
+        target_track = track or getattr(player, "temp_current", None) or player.current
+        saved_queue: list[sonolink.models.Playable] | None = None
 
         def _resume_track() -> sonolink.models.Playable | None:
-            return getattr(player, "temp_current", None) or player.current
+            return (
+                target_track or getattr(player, "temp_current", None) or player.current
+            )
+
+        def _restore_autoskipped_track(
+            expected_track: sonolink.models.Playable,
+        ) -> None:
+            """Put back a queued track popped by TrackEndEvent(LOAD_FAILED) during switch."""
+            current = player.current
+            if current is None or is_same_track(current, expected_track):
+                return
+            if not getattr(current, "autoplay", False):
+                player.queue.put_at(0, current)
+            player.queue.current_track = None
+
+        def _restore_saved_queue() -> None:
+            """Restore the saved user queue if a failed probe cascaded skips."""
+            if saved_queue is None:
+                return
+            if list(player.queue) != saved_queue:
+                player.queue.clear()
+                if saved_queue:
+                    player.queue.put(saved_queue)
+
+        async def _destroy_old_player(target_node: sonolink.Node) -> None:
+            """Release the Discord voice session on the old node before migrating."""
+            old_node = cast(sonolink.Node | None, getattr(player, "node", None))
+            if old_node is None or old_node is target_node:
+                return
+            session_id = getattr(old_node, "_resume_session", None)
+            if not isinstance(session_id, str):
+                return
+            with contextlib.suppress(Exception):
+                await old_node._manager.destroy_player(
+                    session_id=session_id,
+                    guild_id=str(guild_id),
+                )
+                await asyncio.sleep(0.1)
 
         async def _try_move_and_resume(target_node: sonolink.Node) -> bool:
             try:
@@ -351,11 +392,23 @@ class BotState:
                 stop_timer = getattr(player, "_stop_inactivity_timer", None)
                 if callable(stop_timer):
                     stop_timer()
+
+                resume = _resume_track()
+                if play_after and resume is not None:
+                    _restore_saved_queue()
+                    _restore_autoskipped_track(resume)
+                    # Clear current_track before move_to so move_to only migrates voice
+                    # state and does not send a duplicate track payload before play().
+                    player.queue.current_track = None
+
+                # Destroy the player on the old node BEFORE move_to so two nodes do not
+                # fight over the same Discord voice session (avoids 4006 without triggering 4014).
+                await _destroy_old_player(target_node)
                 await player.move_to(target_node)
-                track = _resume_track()
-                # Only when we didn't even get to play the track, moving won't play it, so we have to do it manually here.
-                if play_after and track:
-                    await player.play(track)
+
+                if play_after and resume is not None:
+                    player.temp_current = resume
+                    await player.play(resume, start=0)
 
                 # Check for inactivity after moving to the new node
                 check_inactivity = getattr(player, "_check_inactivity", None)
@@ -364,8 +417,9 @@ class BotState:
                 return True
             except Exception as exc:  # noqa: BLE001 - node handoff failures are recoverable
                 logger.warning(
-                    "[Sonolink] Failed to move player to %s: %s",
+                    "[Sonolink] Failed to move player to %s: %s: %s",
                     target_node.uri,
+                    type(exc).__name__,
                     exc,
                 )
                 self.change_node_score(target_node.uri, -5)
@@ -417,15 +471,36 @@ class BotState:
                 self.clear_track_exception_probe(guild_id)
 
         try:
+            if pre_switch_embed is not None:
+                _notice_channel: discord.abc.Messageable = cast(
+                    discord.abc.Messageable, player.text_channel
+                )
+                with contextlib.suppress(discord.HTTPException):
+                    await _notice_channel.send(embed=pre_switch_embed)
+
+            if not search_callback:
+                if play_after and target_track is not None:
+                    # Save any track auto-skipped by TrackEndEvent(LOAD_FAILED) and stop
+                    # playback on the failing node so track #2 doesn't play during switch.
+                    _restore_autoskipped_track(target_track)
+                    saved_queue = list(player.queue)
+                    with contextlib.suppress(Exception):
+                        await player.stop()
+
+                await player.update(
+                    autoplay_settings=AutoPlaySettings(
+                        mode=sonolink.AutoPlayMode.DISABLED,
+                    )
+                )
+
             max_attempts = min(3, max(1, self.get_available_nodes()))
             for attempt in range(max_attempts):
                 node: sonolink.Node | None = await self.bot.connect_node(
-                    exclude_nodes=list(excluded_nodes)
+                    exclude_nodes=excluded_nodes
                 )
-                excluded_nodes.add(node.uri) if node else None
-
                 if not node:
-                    continue
+                    break
+                excluded_nodes.add(node.uri)
 
                 if search_callback:
                     is_working = await _try_move_and_search(node)

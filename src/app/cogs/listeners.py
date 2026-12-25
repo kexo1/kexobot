@@ -21,7 +21,7 @@ from sonolink.gateway.event_models import (
 from app.config.colors import COLOR_YELLOW
 from app.config.music import MUSIC_TIPS
 from app.response_handler import make_embed, send
-from app.utils import make_now_playing_embed
+from app.utils import format_exception_summary, is_same_track, make_now_playing_embed
 
 if TYPE_CHECKING:
     from app.client import KexoBotClient
@@ -34,15 +34,16 @@ def is_bot_node_connected(bot: KexoBotClient) -> bool:
     return bot.state.is_node_ready(getattr(bot, "node", None))
 
 
-def is_same_track(
-    track: sl_models.Playable | None, payload_track: sl_models.Playable
-) -> bool:
-    track_encoded = getattr(track, "encoded", None)
-    payload_encoded = getattr(payload_track, "encoded", None)
-    return bool(
-        track == payload_track
-        or (track_encoded and payload_encoded and track_encoded == payload_encoded)
-    )
+def _resolve_failed_track(
+    player: KexoPlayer, payload_track: sl_models.Playable
+) -> sl_models.Playable:
+    """Prefer the player's Playable (which carries requester extras) when it matches."""
+    temp_current = getattr(player, "temp_current", None)
+    if temp_current is not None and is_same_track(temp_current, payload_track):
+        return temp_current
+    if player.current is not None and is_same_track(player.current, payload_track):
+        return player.current
+    return payload_track
 
 
 class Listeners(commands.Cog):
@@ -81,12 +82,8 @@ class Listeners(commands.Cog):
 
         Returns True if the caller should return early (already handled), False otherwise.
         """
-        # Check if currently switching nodes for this guild
-        if self._bot.node_is_switching.get(player.guild.id):
-            return True
-
-        # Check if this track matches the one in the exception probe
-        # If it does, we set the event to unblock the waiting code in the command
+        # Check the exception probe FIRST (it runs while node_is_switching is True!)
+        # so switch_node's _playback_probe_failed wakes up immediately on failure.
         data = self._bot.state.get_track_exception_probe(player.guild.id)
         if data:
             track, track_failed_event = data
@@ -94,7 +91,8 @@ class Listeners(commands.Cog):
                 track_failed_event.set()
                 return True
 
-        return False
+        # Ignore any other track errors while switching nodes for this guild
+        return bool(self._bot.node_is_switching.get(player.guild.id))
 
     @commands.Cog.listener()
     async def on_sonolink_node_ready(self, payload: ReadyEvent) -> None:
@@ -129,6 +127,8 @@ class Listeners(commands.Cog):
             )
             self._bot.state.change_node_score(node.uri, -1)
             await self._reconnect_once()
+        else:
+            self._bot.state.remove_node(node)
 
     @commands.Cog.listener()
     async def on_sonolink_track_start(
@@ -148,15 +148,16 @@ class Listeners(commands.Cog):
 
         self._bot.state.change_node_score(player.node.uri, 1)
 
+        started_track = payload.original or payload.track
+        player.temp_current = started_track
+
         # Skip now-playing message if the command already sent it (e.g., /play on empty queue)
         if getattr(player, "_now_playing_sent", False):
             player._now_playing_sent = False
         else:
             await send(
                 player.text_channel,
-                embed=make_now_playing_embed(
-                    cast("sl_models.Playable", player.current)
-                ),
+                embed=make_now_playing_embed(started_track),
             )
 
         if player.autoplay != sonolink.AutoPlayMode.ENABLED:
@@ -183,6 +184,10 @@ class Listeners(commands.Cog):
         payload: :class:`WebSocketClosedEventPayload`
             The payload containing information about the websocket closure.
         """
+        # Ignore transient voice WS closures while switch_node is migrating the player.
+        if self._bot.node_is_switching.get(player.guild.id):
+            return
+
         # Disconnected either by admin or by the node itself, no need to attempt reconnection or switch nodes.
         if payload.by_remote and "Disconnected." in payload.reason:
             return
@@ -220,17 +225,26 @@ class Listeners(commands.Cog):
         if await self._handle_track_error_probe(player, payload.track):
             return
 
-        await send(
-            player.text_channel,
-            embed=make_embed(
+        failed_track = _resolve_failed_track(player, payload.track)
+        summary = format_exception_summary(payload.exception.message)
+        logger.warning(
+            "[Sonolink] Track exception on %s (%s): %s",
+            player.node.uri,
+            payload.exception.severity.value,
+            summary,
+        )
+        self._bot.state.change_node_score(player.node.uri, -5)
+        await self._bot.state.switch_node(
+            player=player,
+            play_after=True,
+            track=failed_track,
+            pre_switch_embed=make_embed(
                 ":warning: An error occurred when playing song, trying to connect to a new node."
-                f"\n**Message**: {(payload.exception.message or '')[:128]}"
+                f"\n**Message**: {summary}"
                 f"\n**Severity**: {payload.exception.severity.value}",
                 color=COLOR_YELLOW,
             ),
         )
-        self._bot.state.change_node_score(player.node.uri, -5)
-        await self._bot.state.switch_node(player=player, play_after=True)
         player.should_respond = False
 
     @commands.Cog.listener()
@@ -310,6 +324,9 @@ class Listeners(commands.Cog):
         after: :class:`discord.VoiceState`
             The voice state after the change.
         """
+        if self._bot.node_is_switching.get(member.guild.id):
+            return
+
         player = cast("KexoPlayer", member.guild.voice_client)
         if player is None:
             return

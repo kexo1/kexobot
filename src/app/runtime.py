@@ -157,6 +157,7 @@ class KexoBot:
 
         await setup_extensions(self.bot)
         await self.bot.sonolink_client.start()
+        self._lavalink_node_service.schedule_standby_warmup()
         self.background_tasks.start()
 
     async def initialize(self) -> None:
@@ -291,6 +292,7 @@ class KexoBot:
                 _require_initialized(self.session, "HTTP session")
             )
             await server_manager.fetch()
+            self._lavalink_node_service.schedule_standby_warmup()
 
         if now.hour == 4:
             await self.wordnik_presence()

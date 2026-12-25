@@ -181,7 +181,7 @@ class Queue(commands.Cog):
             await send(ctx, code="NO_TRACK_FOUND_IN_QUEUE", to_find=to_find)
             return
 
-        track = player.queue.pop_at(track_pos - 1)
+        track = player.queue.remove_at(track_pos - 1)
         await send(
             ctx,
             code="QUEUE_TRACK_REMOVED",

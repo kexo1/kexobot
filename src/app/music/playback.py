@@ -53,6 +53,8 @@ async def fetch_first_track(
     | sl_models.Playlist
     | sl_models.Playable
     | list[sl_models.Playable],
+    *,
+    play_next: bool = False,
 ) -> sl_models.Playable | None:
     player = get_player(ctx)
 
@@ -61,7 +63,7 @@ async def fetch_first_track(
 
     # Handle Playlist
     if isinstance(resolved, sl_models.Playlist):
-        return await _handle_playlist(ctx, player, resolved)
+        return await _handle_playlist(ctx, player, resolved, play_next=play_next)
 
     # Handle single Playable
     if isinstance(resolved, sl_models.Playable):
@@ -80,21 +82,36 @@ async def _handle_playlist(
     ctx: discord.Interaction,
     player: sonolink.Player,
     playlist: sl_models.Playlist,
-) -> sl_models.Playable:
-    for track in playlist:
+    *,
+    play_next: bool = False,
+) -> sl_models.Playable | None:
+    if not playlist.tracks:
+        return None
+
+    for track in playlist.tracks:
         set_track_requester(track, ctx.user)
 
-    first_track = playlist.tracks.pop(0)
-    song_count = player.queue.put(playlist)
+    tracks_to_queue = (
+        list(playlist.tracks) if player.current else list(playlist.tracks[1:])
+    )
+    if tracks_to_queue:
+        if play_next and player.current:
+            for track in reversed(tracks_to_queue):
+                player.queue.put_at(0, track)
+        else:
+            player.queue.put(tracks_to_queue)
 
     embed = discord.Embed(
         title="",
-        description=f"Added the playlist **`{playlist.name}`** ({song_count} songs) to the queue.",
+        description=(
+            f"Added the playlist **`{playlist.name}`** "
+            f"({len(playlist.tracks)} songs) to the queue."
+        ),
         color=COLOR_BLUE,
     )
 
     await send(ctx, embed=embed)
-    return first_track
+    return None if player.current else playlist.tracks[0]
 
 
 async def should_move_to_channel(ctx: discord.Interaction) -> bool:
@@ -169,7 +186,7 @@ class MusicPlaybackService:
         if not tracks:
             return
 
-        track = await fetch_first_track(ctx, tracks)
+        track = await fetch_first_track(ctx, tracks, play_next=play_next)
         if not track:
             return
 
@@ -237,6 +254,29 @@ class MusicPlaybackService:
                     ):
                         return tracks
 
+                if tracks.is_error():
+                    exc_message = (
+                        tracks.exception.message
+                        if tracks.exception and tracks.exception.message
+                        else None
+                    )
+                    logger.warning(
+                        "[Sonolink] Load failed for %s: %s",
+                        search,
+                        exc_message or "unknown error",
+                    )
+                    if exc_message:
+                        await send(
+                            ctx,
+                            embed=make_embed(
+                                f":x: Failed to load `{search}`: {exc_message}",
+                                color=COLOR_RED,
+                            ),
+                            ephemeral=False,
+                        )
+                        return None
+                break
+
             except TimeoutError:
                 if i == 0:
                     await send(
@@ -287,7 +327,7 @@ class MusicPlaybackService:
         channel = member.voice.channel
         guild = await self._bot.guild_data_manager.get(guild_of(ctx).id)
         autoplay_mode = (
-            sonolink.AutoPlayMode.PARTIAL
+            sonolink.AutoPlayMode.DISABLED
             if guild.music.autoplay_mode == 1
             else sonolink.AutoPlayMode.ENABLED
         )
@@ -337,7 +377,7 @@ class MusicPlaybackService:
     def _build_player_class(
         self,
         node: sonolink.Node,
-        autoplay_mode: sonolink.AutoPlayMode = sonolink.AutoPlayMode.PARTIAL,
+        autoplay_mode: sonolink.AutoPlayMode = sonolink.AutoPlayMode.DISABLED,
     ):
         return node.create_player(
             autoplay_settings=AutoPlaySettings(

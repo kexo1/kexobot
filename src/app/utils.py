@@ -102,6 +102,33 @@ def strip_text(text: str, to_strip: tuple[str, ...]) -> str:
     return text.strip()
 
 
+def is_same_track(
+    track: sl_models.Playable | None, payload_track: sl_models.Playable | None
+) -> bool:
+    """Return True when two Playable objects represent the same encoded track."""
+    if track is None or payload_track is None:
+        return False
+    track_encoded = getattr(track, "encoded", None)
+    payload_encoded = getattr(payload_track, "encoded", None)
+    return bool(
+        track == payload_track
+        or (track_encoded and payload_encoded and track_encoded == payload_encoded)
+    )
+
+
+def format_exception_summary(message: str | None, max_length: int = 128) -> str:
+    """Extract a concise single-line summary from a Lavalink exception message."""
+    if not message:
+        return "Unknown error"
+    for line in message.splitlines():
+        cleaned = line.strip()
+        if cleaned:
+            if len(cleaned) <= max_length:
+                return cleaned
+            return cleaned[: max_length - 1].rstrip() + "…"
+    return "Unknown error"
+
+
 def fix_audio_title(track: sl_models.Playable) -> str:
     """Fix the title of an audio track by removing unwanted characters.
 

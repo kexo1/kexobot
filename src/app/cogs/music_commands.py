@@ -126,7 +126,7 @@ class MusicCommands(commands.Cog):
             return
 
         if track_pos > 1:
-            track = player.queue.pop_at(track_pos - 1)
+            track = player.queue.remove_at(track_pos - 1)
             player.queue.put_at(0, track)
         else:
             track = player.queue[track_pos - 1]
@@ -156,7 +156,7 @@ class MusicCommands(commands.Cog):
             await send(ctx, code="NO_TRACK_FOUND_IN_QUEUE", to_find=to_find)
             return
 
-        track = player.queue.pop_at(track_pos - 1)
+        track = player.queue.remove_at(track_pos - 1)
         await send(
             ctx,
             code="QUEUE_TRACK_REMOVED",
@@ -496,7 +496,7 @@ class MusicCommands(commands.Cog):
             return
 
         new_autoplay_mode = (
-            sonolink.AutoPlayMode.PARTIAL
+            sonolink.AutoPlayMode.DISABLED
             if mode == "normal"
             else sonolink.AutoPlayMode.ENABLED
         )
