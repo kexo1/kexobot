@@ -1,6 +1,8 @@
 # ---- Builder Stage ----
 FROM python:3.15.2-alpine AS builder
 
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
+
 RUN apk add --no-cache \
     git \
     build-base \
@@ -11,12 +13,13 @@ RUN apk add --no-cache \
 
 WORKDIR /kexobot
 
-RUN python -m venv /opt/venv
+ENV VIRTUAL_ENV=/opt/venv \
+    UV_PYTHON_DOWNLOADS=never
+RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 
-COPY pyproject.toml README.md ./
-COPY src ./src
-RUN pip install --no-cache-dir --upgrade .
+COPY pyproject.toml ./
+RUN uv pip install --no-cache -r pyproject.toml
 
 # ---- Runtime Stage ----
 FROM python:3.15.2-alpine

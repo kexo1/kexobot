@@ -28,9 +28,9 @@ docker compose up -d --build
 Starts `kexobot` and `lavalink` (auto-downloads plugins into the `lavalink-plugins` volume) on a shared Docker network. An optional `spotify-tokener` service is commented out in `docker-compose.yml` for higher-RAM hosts.
 
 ## Local Development
-Requires Python 3.13+.
+Requires Python 3.13+ and [uv](https://docs.astral.sh/uv/).
 ```bash
-pip install --upgrade -e ".[dev]"
+uv pip install --system --upgrade -e ".[dev]"
 python -m app.main
 ```
 Lint, format, type-check, and test:
