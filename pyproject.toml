@@ -10,15 +10,14 @@ readme = "README.md"
 requires-python = ">=3.15"
 dependencies = [
     "asyncpraw>=8.0",
-    "beautifulsoup4>=4.15",
     "discord.py>=2.7",
-    "fake-useragent>=2.2",
     "httpx>=0.29",
     "psutil>=7.2",
     "pymongo>=4.20",
     "python-dotenv>=1.2",
     "sonolink>=1.4",
     "tzdata>=2026.6",
+    "ua-generator>=2.1",
 ]
 
 [project.optional-dependencies]

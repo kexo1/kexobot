@@ -1,11 +1,4 @@
-"""Scraping and content-monitoring configuration."""
-
-############################# AlienwareArena ############################
-ALIENWAREARENA_MAX_RESULTS = 3
-SITE_URL_ALIENWAREARENA = (
-    "https://eu.alienwarearena.com/esi/featured-tile-data/Giveaway"
-)
-ALIENWAREARENA_TO_REMOVE = ("Key", "Giveaway", "Steam Game")
+"""External API endpoints for jokes and Lavalink node discovery."""
 
 ############################# Joke APIs ############################
 API_JOKEAPI = "https://v2.jokeapi.dev/joke/Miscellaneous,Dark?amount=10"

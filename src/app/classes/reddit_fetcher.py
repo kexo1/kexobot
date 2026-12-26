@@ -291,26 +291,14 @@ class RedditFetcher:
                 freegame_embeds["Fanatical"], submission.url, icon_url
             )
         elif "alienwarearena" in submission.url:
-            await self._alienwarearena(submission.url, icon_url)
+            await self._create_embed(
+                freegame_embeds["AlienwareArena"], submission.url, icon_url
+            )
         else:
             default_freegame_embed = copy.deepcopy(freegame_embeds["Default"])
             title_stripped = re.sub(r"\[.*?]|\(.*?\)", "", submission.title).strip()
             default_freegame_embed["title"] = title_stripped
             await self._create_embed(default_freegame_embed, submission.url, icon_url)
-
-    async def _alienwarearena(self, url: str, icon_url: str) -> None:
-        # There might be an occurence where giveaway is not showing in alienwarearena.com
-        alienwarearena_cache: list[str] = await self._config_manager.get(
-            "alienwarearena_cache", DB_CACHE
-        )
-        reddit_path = url[29:]
-        for cached_url in alienwarearena_cache:
-            if reddit_path in cached_url:
-                return
-
-        await self._create_embed(
-            REDDIT_FREEGAMEFINDINGS_EMBEDS["AlienwareArena"], url, icon_url
-        )
 
     async def _create_embed(
         self, embed_dict: FreeGameEmbed, url: str, icon_url: str

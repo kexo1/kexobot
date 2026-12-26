@@ -40,6 +40,7 @@ services:
       - SERVER_PORT=2333
       - LAVALINK_SERVER_PASSWORD=${LAVALINK_SERVER_PASSWORD:-${LAVALINK_PASSWORD}}
       - YT_OAUTH_REFRESH_TOKEN=${YT_OAUTH_REFRESH_TOKEN:-}
+      - YT_VR_OAUTH_REFRESH_TOKEN=${YT_VR_OAUTH_REFRESH_TOKEN:-}
       - _JAVA_OPTIONS=-Xms64M -Xmx256M -XX:+UseSerialGC -XX:MaxMetaspaceSize=160M -XX:MaxDirectMemorySize=64M -Xss512k
     # depends_on:
     #   - spotify-tokener

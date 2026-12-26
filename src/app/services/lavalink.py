@@ -54,6 +54,7 @@ class LavalinkNodeService:
         excluded_uris = set(exclude_nodes or ())
         excluded_hosts = _excluded_hosts(excluded_uris)
         node_candidates = copy.deepcopy(self._bot.cached_lavalink_servers)
+
         for uri in list(node_candidates):
             if _is_excluded_uri(uri, excluded_uris, excluded_hosts):
                 node_candidates.pop(uri, None)
@@ -70,6 +71,7 @@ class LavalinkNodeService:
         """Return the highest-scored already-connected ready node, if any."""
         excluded_uris = set(exclude_nodes or ())
         excluded_hosts = _excluded_hosts(excluded_uris)
+
         ready_nodes = [
             candidate
             for candidate in self._bot.sonolink_client.nodes
@@ -78,6 +80,7 @@ class LavalinkNodeService:
         ]
         if not ready_nodes:
             return None
+
         ready_nodes.sort(
             key=lambda n: (
                 n.uri == LAVALINK_URL,

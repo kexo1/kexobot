@@ -17,7 +17,6 @@ from pymongo.asynchronous.collection import AsyncCollection
 
 from app.background_tasks import BotBackgroundTasks
 from app.bot_state import BotState
-from app.classes.content_monitor import ContentMonitor
 from app.classes.lavalink_server import LavalinkServerManager
 from app.classes.reddit_fetcher import RedditFetcher
 from app.client import KexoBotClient
@@ -103,7 +102,6 @@ class KexoBot:
         self._reddit_agent: asyncpraw.Reddit | None = None
 
         self._reddit_fetcher: RedditFetcher | None = None
-        self._content_monitor: ContentMonitor | None = None
         self._lavalink_server_manager: LavalinkServerManager | None = None
 
         self._channel_game_cracks: discord.TextChannel | None = None
@@ -222,12 +220,6 @@ class KexoBot:
             "Game cracks channel",
         )
 
-        self._content_monitor = ContentMonitor(
-            self.bot.config_manager,
-            session,
-            free_stuff_channel,
-        )
-
         self._reddit_fetcher = RedditFetcher(
             self.bot.config_manager,
             session,
@@ -245,18 +237,10 @@ class KexoBot:
         It runs the classes in a round-robin fashion.
         """
         reddit_fetcher = _require_initialized(self._reddit_fetcher, "Reddit fetcher")
-        content_monitor = _require_initialized(
-            self._content_monitor,
-            "Content monitor",
-        )
 
         if self._main_loop_counter == 0:
             self._main_loop_counter = 1
             await reddit_fetcher.freegamefindings()
-
-        elif self._main_loop_counter == 1:
-            self._main_loop_counter = 2
-            await content_monitor.alienware_arena()
 
         else:
             self._main_loop_counter = 0

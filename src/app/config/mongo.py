@@ -7,5 +7,4 @@ DB_LISTS = {"_id": ObjectId("6178211ec5f5c08c699b8fd3")}
 DB_CHOICES = {
     "r/FreeGameFindings Exceptions": "freegamefindings_exceptions",
     "r/CrackWatch Exceptions": "crackwatch_exceptions",
-    "AlienwareArena Exceptions": "alienwarearena_exceptions",
 }
