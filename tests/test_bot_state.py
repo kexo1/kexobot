@@ -166,3 +166,96 @@ async def test_switch_node_restores_autoskipped_track_and_replays_failed_track()
     assert queue.items == [track_2, track_3]
     assert player.current is track_1
     assert fake_bot.node_is_switching[999] is False
+
+
+async def test_switch_node_disconnects_when_voice_channel_is_empty() -> None:
+    disconnected = False
+
+    class EmptyChannelPlayer:
+        guild = SimpleNamespace(id=777)
+        node = SimpleNamespace(uri="http://broken:2333")
+        autoplay = sonolink.AutoPlayMode.DISABLED
+        channel = SimpleNamespace(members=[SimpleNamespace(bot=True)])
+        current = None
+        temp_current = None
+        queue = SimpleNamespace()
+        text_channel = SimpleNamespace(send=lambda **_: None)
+
+        async def update(self, **_: Any) -> None:
+            return None
+
+        async def disconnect(self) -> None:
+            nonlocal disconnected
+            disconnected = True
+
+    fake_bot = SimpleNamespace(
+        node=None,
+        sonolink_client=SimpleNamespace(nodes=[]),
+        cached_lavalink_servers={},
+        track_exceptions={},
+        node_is_switching={},
+        connect_node=lambda **_: None,
+    )
+    state = BotState(cast(_BotProtocol, fake_bot))
+
+    result = await state.switch_node(
+        player=cast(Any, EmptyChannelPlayer()),
+        play_after=True,
+        send_success_message=False,
+        send_failure_message=False,
+    )
+
+    assert result is None
+    assert disconnected is True
+    assert fake_bot.node_is_switching[777] is False
+
+
+async def test_switch_node_skips_track_after_too_many_failed_nodes() -> None:
+    skipped = False
+    track_1 = cast(
+        sonolink.models.Playable,
+        SimpleNamespace(title="Geo Blocked", encoded="enc-blocked", autoplay=False),
+    )
+
+    class FakePlayer:
+        guild = SimpleNamespace(id=888)
+        node = SimpleNamespace(uri="http://node4:2333")
+        autoplay = sonolink.AutoPlayMode.DISABLED
+        current = track_1
+        temp_current = track_1
+        queue = SimpleNamespace()
+        text_channel = SimpleNamespace(send=lambda **_: None)
+
+        async def update(self, **_: Any) -> None:
+            return None
+
+        async def skip(self) -> None:
+            nonlocal skipped
+            skipped = True
+
+    fake_bot = SimpleNamespace(
+        node=None,
+        sonolink_client=SimpleNamespace(nodes=[]),
+        cached_lavalink_servers={},
+        track_exceptions={},
+        node_is_switching={},
+        connect_node=lambda **_: None,
+    )
+    state = BotState(cast(_BotProtocol, fake_bot))
+    state._track_failed_nodes[(888, "enc-blocked")] = {
+        "http://node1:2333",
+        "http://node2:2333",
+        "http://node3:2333",
+    }
+
+    result = await state.switch_node(
+        player=cast(Any, FakePlayer()),
+        play_after=True,
+        send_success_message=False,
+        send_failure_message=False,
+        track=track_1,
+    )
+
+    assert result is None
+    assert skipped is True
+    assert fake_bot.node_is_switching[888] is False

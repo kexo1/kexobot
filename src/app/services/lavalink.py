@@ -173,7 +173,19 @@ class LavalinkNodeService:
                 return
 
             excluded = ready_uris | set(exclude_nodes or ())
-            candidates = self._prioritize_candidates(excluded)[:MAX_CANDIDATES]
+            # Deduplicate candidates by hostname so two ports of the same server
+            # (e.g. :443 and :9018) do not consume multiple standby slots.
+            seen_hosts = _excluded_hosts(excluded)
+            candidates: list[tuple[str, NodeCacheEntry]] = []
+            for uri, info in self._prioritize_candidates(excluded):
+                host = urlparse(uri).hostname
+                host_key = host.lower() if host else uri
+                if host_key in seen_hosts:
+                    continue
+                seen_hosts.add(host_key)
+                candidates.append((uri, info))
+                if len(candidates) >= MAX_CANDIDATES:
+                    break
             if not candidates:
                 return
 

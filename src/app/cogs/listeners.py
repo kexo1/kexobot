@@ -301,6 +301,7 @@ class Listeners(commands.Cog):
             logger.info(
                 f"[Sonolink] Player disconnected for guild {player.guild.id}, trigger: {payload.trigger}, extra_data: {payload.extra_data}"
             )
+        self._bot.state.clear_track_failures(player.guild.id)
 
     # noinspection PyUnusedLocal
     @commands.Cog.listener()
@@ -324,9 +325,6 @@ class Listeners(commands.Cog):
         after: :class:`discord.VoiceState`
             The voice state after the change.
         """
-        if self._bot.node_is_switching.get(member.guild.id):
-            return
-
         player = cast("KexoPlayer", member.guild.voice_client)
         if player is None:
             return
@@ -334,7 +332,7 @@ class Listeners(commands.Cog):
         if before.channel != player.channel and after.channel != player.channel:
             return
 
-        if len(player.channel.members) == 1:
+        if all(m.bot for m in player.channel.members):
             await player.disconnect()
             await send(
                 player.text_channel,

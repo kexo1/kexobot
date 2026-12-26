@@ -4,7 +4,7 @@ import asyncio
 import contextlib
 import logging
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol, cast, runtime_checkable
 
 import discord
@@ -50,6 +50,22 @@ def _drain_task_exception(task: asyncio.Task[Any]) -> None:
 @dataclass(slots=True)
 class BotState:
     bot: _BotProtocol
+    _track_failed_nodes: dict[tuple[int, str], set[str]] = field(default_factory=dict)
+
+    def clear_track_failures(self, guild_id: int) -> None:
+        """Forget per-track failed node history for ``guild_id``."""
+        for key in [k for k in self._track_failed_nodes if k[0] == guild_id]:
+            self._track_failed_nodes.pop(key, None)
+
+    def _get_track_failures(
+        self, guild_id: int, track: sonolink.models.Playable | None
+    ) -> set[str]:
+        encoded = getattr(track, "encoded", None)
+        if not isinstance(encoded, str) or not encoded:
+            return set()
+        if len(self._track_failed_nodes) >= 64:
+            self._track_failed_nodes.clear()
+        return self._track_failed_nodes.setdefault((guild_id, encoded), set())
 
     def change_node_score(self, node_uri: str, delta: int) -> None:
         """Apply score delta to cached Lavalink node.
@@ -153,7 +169,7 @@ class BotState:
         """Attempt to connect to a lavalink node and wait for its READY payload."""
         try:
             logger.info("[Sonolink] Attempting to connect to node: %s", node.uri)
-            async with asyncio.timeout(5):
+            async with asyncio.timeout(4):
                 await node.connect()
                 await node._ready_event.wait()
             return self.is_node_ready(node)
@@ -166,7 +182,7 @@ class BotState:
                 exc,
             )
 
-        self.change_node_score(node.uri, -1)
+        self.change_node_score(node.uri, -5)
         return False
 
     def get_node_score(self, node_uri: str) -> int | None:
@@ -337,14 +353,29 @@ class BotState:
         # Set switching to True synchronously before any awaits so concurrent
         # TrackEnd/TrackStart events on the failing node are ignored.
         switching_map[guild_id] = True
-        excluded_nodes: set[str] = set()
+        original_autoplay_mode: sonolink.AutoPlayMode = player.autoplay
+        target_track = track or getattr(player, "temp_current", None) or player.current
+        track_failures = (
+            self._get_track_failures(guild_id, target_track)
+            if play_after and not search_callback
+            else set()
+        )
+        excluded_nodes: set[str] = set(track_failures)
         _node: sonolink.Node | None = cast(sonolink.Node | None, player.node)
         if _node:
             excluded_nodes.add(_node.uri)
+            if play_after and not search_callback:
+                track_failures.add(_node.uri)
 
-        original_autoplay_mode: sonolink.AutoPlayMode = player.autoplay
-        target_track = track or getattr(player, "temp_current", None) or player.current
         saved_queue: list[sonolink.models.Playable] | None = None
+        should_skip_unplayable = False
+
+        def _has_human_listeners() -> bool:
+            channel = getattr(player, "channel", None)
+            members = getattr(channel, "members", None)
+            if members is None:
+                return True
+            return any(not getattr(m, "bot", False) for m in members)
 
         def _resume_track() -> sonolink.models.Playable | None:
             return (
@@ -462,7 +493,7 @@ class BotState:
             track_failed_event = asyncio.Event()
             self.set_track_exception_probe(guild_id, track, track_failed_event)
             try:
-                await asyncio.wait_for(track_failed_event.wait(), timeout=3)
+                await asyncio.wait_for(track_failed_event.wait(), timeout=2)
                 self.change_node_score(target_node.uri, -5)
                 return True
             except TimeoutError:
@@ -471,6 +502,26 @@ class BotState:
                 self.clear_track_exception_probe(guild_id)
 
         try:
+            if not _has_human_listeners():
+                with contextlib.suppress(Exception):
+                    await player.disconnect()
+                return None
+
+            if play_after and not search_callback and len(track_failures) > 3:
+                if send_failure_message:
+                    embed = discord.Embed(
+                        title="",
+                        description=":x: Track is unavailable across nodes, skipping.",
+                        color=COLOR_RED,
+                    )
+                    _skip_channel: discord.abc.Messageable = cast(
+                        discord.abc.Messageable, player.text_channel
+                    )
+                    with contextlib.suppress(discord.HTTPException):
+                        await _skip_channel.send(embed=embed)
+                should_skip_unplayable = True
+                return None
+
             if pre_switch_embed is not None:
                 _notice_channel: discord.abc.Messageable = cast(
                     discord.abc.Messageable, player.text_channel
@@ -495,6 +546,11 @@ class BotState:
 
             max_attempts = min(3, max(1, self.get_available_nodes()))
             for attempt in range(max_attempts):
+                if not _has_human_listeners():
+                    with contextlib.suppress(Exception):
+                        await player.disconnect()
+                    return None
+
                 node: sonolink.Node | None = await self.bot.connect_node(
                     exclude_nodes=excluded_nodes
                 )
@@ -510,6 +566,8 @@ class BotState:
                         is_working = False
 
                 if not is_working:
+                    if play_after and not search_callback:
+                        track_failures.add(node.uri)
                     continue
 
                 logger.info("[Sonolink] %s. Node switched (%s)", attempt + 1, node.uri)
@@ -539,9 +597,16 @@ class BotState:
                 return None
         finally:
             if not search_callback:
-                await player.update(
-                    autoplay_settings=AutoPlaySettings(
-                        mode=original_autoplay_mode,
+                with contextlib.suppress(Exception):
+                    await player.update(
+                        autoplay_settings=AutoPlaySettings(
+                            mode=original_autoplay_mode,
+                        )
                     )
-                )
             switching_map[guild_id] = False
+            if not _has_human_listeners():
+                with contextlib.suppress(Exception):
+                    await player.disconnect()
+            elif should_skip_unplayable:
+                with contextlib.suppress(Exception):
+                    await player.skip()
